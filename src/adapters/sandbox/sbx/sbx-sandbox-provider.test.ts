@@ -158,6 +158,32 @@ describe('SbxSandboxProvider', () => {
       expect(await signedIn.checkSignIn()).toBe('signed-in');
     });
 
+    it('hands what sbx printed to the trace when it concludes signed out', async () => {
+      const reports: string[] = [];
+      const provider = new SbxSandboxProvider(
+        async (args) => {
+          if (args[0] === 'diagnose') return '{"checks":[{"name":"Authentication","status":"skip"}]}';
+          throw new Error('sbx ls failed: try: sbx login');
+        },
+        [],
+        [],
+        (report) => reports.push(report),
+      );
+
+      expect(await provider.checkSignIn()).toBe('signed-out');
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).toContain('$ sbx diagnose --json');
+      expect(reports[0]).toContain('FAILED: sbx ls failed: try: sbx login');
+    });
+
+    it('does not trace a signed-in answer', async () => {
+      const reports: string[] = [];
+      const provider = new SbxSandboxProvider(async () => '{"checks":[{"name":"Authentication","status":"pass"}]}', [], [], (report) => reports.push(report));
+
+      expect(await provider.checkSignIn()).toBe('signed-in');
+      expect(reports).toEqual([]);
+    });
+
     it('is unknown, never a rejection, when diagnose gives nothing to read', async () => {
       const broken = new SbxSandboxProvider(async () => {
         throw new Error('sbx diagnose failed');

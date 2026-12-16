@@ -44,6 +44,8 @@ export class SbxSandboxProvider implements SandboxProvider {
     private readonly claudeKits: readonly string[] = [...CLAUDE_KITS, ...localKits()],
     // Kit directories shipped with the app (resolved by the shell); sbx builds them on creation.
     private readonly bundledKits: readonly string[] = [],
+    // Receives what sbx printed when sandy concluded "signed out", to find out why it did.
+    private readonly traceSignedOut: (report: string) => void = () => undefined,
   ) {}
 
   listAgents(): readonly string[] {
@@ -69,13 +71,28 @@ export class SbxSandboxProvider implements SandboxProvider {
   }
 
   async checkSignIn(): Promise<SignInState> {
-    const reported = await this.diagnoseSignIn();
-    return reported === 'unknown' ? this.probeSignIn() : reported;
+    const trace: string[] = [];
+    const run: RunSbx = async (args) => {
+      const command = `sbx ${args.join(' ')}`;
+      try {
+        const output = await this.run(args);
+        trace.push(`$ ${command}\n${output}`);
+        return output;
+      } catch (error) {
+        const { stdout } = error as { stdout?: unknown };
+        trace.push(`$ ${command}\nFAILED: ${(error as Error).message}\n${typeof stdout === 'string' ? stdout : ''}`);
+        throw error;
+      }
+    };
+    const reported = await this.diagnoseSignIn(run);
+    const state = reported === 'unknown' ? await this.probeSignIn(run) : reported;
+    if (state === 'signed-out') this.traceSignedOut(trace.join('\n'));
+    return state;
   }
 
-  private async diagnoseSignIn(): Promise<SignInState> {
+  private async diagnoseSignIn(run: RunSbx): Promise<SignInState> {
     try {
-      return parseSignIn(await this.run(['diagnose', '--json']));
+      return parseSignIn(await run(['diagnose', '--json']));
     } catch (error) {
       const { stdout } = error as { stdout?: unknown };
       return typeof stdout === 'string' ? parseSignIn(stdout) : 'unknown';
@@ -84,9 +101,9 @@ export class SbxSandboxProvider implements SandboxProvider {
 
   // Signed out, the daemon is down and diagnose skips its Authentication check (observed on v0.49.2):
   // `ls` then decides, since it fails with "try: sbx login" only when signed out.
-  private async probeSignIn(): Promise<SignInState> {
+  private async probeSignIn(run: RunSbx): Promise<SignInState> {
     try {
-      await this.run(['ls', '--json']);
+      await run(['ls', '--json']);
       return 'signed-in';
     } catch (error) {
       return error instanceof Error && error.message.includes('sbx login') ? 'signed-out' : 'unknown';
