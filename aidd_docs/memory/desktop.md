@@ -23,7 +23,7 @@
 
 - Process `sbx` lancés via `child_process` et `node-pty`, uniquement depuis les adapters.
 - Glisser-déposer : chemins obtenus par `webUtils.getPathForFile()` dans le preload (`File.path` n'existe plus).
-- Aucun stockage de secrets côté app. Seules les préférences d'UI sont en JSON local.
+- Aucun stockage de secrets côté app. Seules les préférences d'UI sont en JSON local : `preferences.json` dans le dossier userData, tenu par le process principal (`ipc/preferences.ts`), qui filtre aussi les hôtes ignorés et coupe les notifications.
 
 ## Build and release
 

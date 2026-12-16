@@ -7,6 +7,7 @@ import type { PrepareDropResult, StartSessionResult } from '../../../contracts/a
 import { BlockedHosts } from './BlockedHosts';
 import { formatDroppedPaths } from './dropped-paths';
 import { listContinuationFor } from './list-continuation';
+import { lineEditInputFor } from './line-edit-key';
 import { newlineInputFor } from './newline-key';
 import { PROVISIONAL_HINT, type SessionState } from '../sessions/session-state';
 import { ACTIVITY_OSC, type Activity, parseActivity } from './session-activity';
@@ -93,8 +94,14 @@ export async function openTerminal(
   }
   early.splice(0).forEach((deliver) => deliver());
   xterm.onData((data) => terminal.write(result.id, data));
-  // Cmd/Ctrl/Shift+Enter inserts a newline instead of submitting; xterm alone cannot tell them apart.
+  // Cmd+Left/Right/Backspace edit the line; Cmd/Ctrl/Shift+Enter inserts a newline instead of submitting; xterm alone cannot tell them apart.
   xterm.attachCustomKeyEventHandler((event) => {
+    const lineEdit = lineEditInputFor(event);
+    if (lineEdit !== undefined) {
+      event.preventDefault();
+      terminal.write(result.id, lineEdit);
+      return false;
+    }
     const newline = newlineInputFor(event);
     if (newline === undefined) return true;
     event.preventDefault();

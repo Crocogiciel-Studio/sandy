@@ -10,6 +10,8 @@ import { registerTerminalIpc } from './ipc/terminal';
 import { hostPaths } from '../../pty-host/paths';
 import { quitChoice, quitPrompt, type QuitChoice } from './quit-guard';
 import { adoptLoginPath } from './login-path';
+import { registerPreferencesIpc } from './ipc/preferences';
+import { JsonFilePreferencesStore } from '../../adapters/preferences/json-file-preferences-store';
 import { createTray } from './tray';
 
 
@@ -89,9 +91,10 @@ async function start(): Promise<void> {
   // Kits shipped with the app (electron-builder `extraResources`); sbx builds them from source on sandbox creation.
   const bundledKit = (name: string): string => join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'kits', name);
   const sandbox = new SbxSandboxProvider(undefined, undefined, [bundledKit('playwright')], traceSignedOut);
+  const preferences = registerPreferencesIpc(new JsonFilePreferencesStore(join(app.getPath('userData'), 'preferences.json')));
   registerSbxIpc({ sandbox, terminal });
-  registerSessionIpc({ sandbox, terminal });
-  registerNotificationIpc(showWindow);
+  registerSessionIpc({ sandbox, terminal, preferences });
+  registerNotificationIpc(showWindow, preferences);
   createWindow();
   if (process.platform !== 'darwin') createTray(showWindow);
 

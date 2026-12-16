@@ -5,6 +5,7 @@ export interface SandyApi {
   sbx: SbxApi;
   files: FilesApi;
   notification: NotificationApi;
+  preferences: PreferencesApi;
 }
 
 export interface TerminalApi {
@@ -35,6 +36,8 @@ export interface SessionApi {
   allowHost(id: string, host: string): Promise<ActionResult>;
   // Sessions still running in the terminal host, e.g. after sandy was quit and relaunched.
   listLive(): Promise<LiveSession[]>;
+  // Stops warning about a blocked host (`name[:port]`) for the session's sandbox only. It stays blocked.
+  ignoreHost(id: string, host: string): Promise<ActionResult>;
   // Same for a clipboard image (png, jpeg, gif or webp): resolves with the sandbox path to type.
   pasteImage(id: string, image: ArrayBuffer, mimeType: string): Promise<PrepareDropResult>;
 }
@@ -43,6 +46,19 @@ export interface NotificationApi {
   // System notification for a session; clicking it shows the window and fires onOpenSession.
   notify(id: string, title: string, body: string): void;
   onOpenSession(listener: (id: string) => void): () => void;
+}
+
+export interface Preferences {
+  notifications: boolean;
+  // Hosts the blocked-domain banner stays silent about, per sandbox name.
+  ignoredHosts: Readonly<Record<string, readonly string[]>>;
+}
+
+export interface PreferencesApi {
+  get(): Promise<Preferences>;
+  setNotifications(enabled: boolean): Promise<Preferences>;
+  // Warns again about a host ignored for a sandbox.
+  unignoreHost(sandbox: string, host: string): Promise<Preferences>;
 }
 
 export interface FilesApi {

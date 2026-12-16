@@ -22,12 +22,14 @@ import { attachSession } from '../../../core/use-cases/attach-session';
 import { dropFiles } from '../../../core/use-cases/drop-files';
 import { removeSandbox, stopSandbox } from '../../../core/use-cases/manage-sandbox';
 import { startSession } from '../../../core/use-cases/start-session';
+import { ignoreHost, isHostIgnored } from '../../../core/domain/preferences';
+import type { PreferencesHolder } from './preferences';
 import { isSize } from './terminal';
 
 const IMAGE_EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
-export function registerSessionIpc(deps: { sandbox: SandboxProvider; terminal: TerminalProvider }): void {
+export function registerSessionIpc(deps: { sandbox: SandboxProvider; terminal: TerminalProvider; preferences: PreferencesHolder }): void {
   const sessions = new Map<string, { sandboxName: string; projectPath: string; startedAt: number; allowedHosts: Set<string> }>();
   deps.terminal.onExit((id) => sessions.delete(id));
 
@@ -112,7 +114,9 @@ export function registerSessionIpc(deps: { sandbox: SandboxProvider; terminal: T
     const session = typeof id === 'string' ? sessions.get(id) : undefined;
     if (!session) return { ok: false, message: 'Invalid request.' };
     try {
-      return { ok: true, hosts: await listBlockedHosts(deps.sandbox, session.sandboxName, session.startedAt, session.allowedHosts) };
+      const hosts = await listBlockedHosts(deps.sandbox, session.sandboxName, session.startedAt, session.allowedHosts);
+      const preferences = deps.preferences.get();
+      return { ok: true, hosts: hosts.filter((host) => !isHostIgnored(preferences, session.sandboxName, host)) };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
     }
@@ -124,6 +128,18 @@ export function registerSessionIpc(deps: { sandbox: SandboxProvider; terminal: T
     try {
       await allowBlockedHost(deps.sandbox, { name: session.sandboxName, host, since: session.startedAt, allowed: session.allowedHosts });
       session.allowedHosts.add(host);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  // Only silences the banner: the host stays blocked in sbx. Any host string is accepted, since ignoring grants nothing.
+  ipcMain.handle('session:ignore-host', (_event, id: unknown, host: unknown): ActionResult => {
+    const session = typeof id === 'string' ? sessions.get(id) : undefined;
+    if (!session || typeof host !== 'string' || host === '') return { ok: false, message: 'Invalid request.' };
+    try {
+      deps.preferences.update((preferences) => ignoreHost(preferences, session.sandboxName, host));
       return { ok: true };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
