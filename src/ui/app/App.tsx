@@ -8,6 +8,7 @@ import { parseTitle } from '../features/terminal/session-title';
 import { STATE_TEXT, displayName, isProvisional, sessionState, type OpenSession } from '../features/sessions/session-state';
 import { Sidebar } from '../features/sessions/Sidebar';
 import { useSandboxes } from '../features/sessions/use-sandboxes';
+import { SettingsPage } from '../features/settings/SettingsPage';
 import { SbxSetup } from '../features/onboarding/SbxSetup';
 import { SignInSetup } from '../features/onboarding/SignInSetup';
 import { useSbxStatus } from '../features/onboarding/use-sbx-status';
@@ -16,6 +17,7 @@ import { noticeFor } from '../features/terminal/notify-transition';
 import { openTerminal, Terminal, type StartedTerminal } from '../features/terminal/Terminal';
 
 const NEW = 'new';
+const SETTINGS = 'settings';
 
 // Nothing else works without a usable, signed-in sbx: a setup screen stands in until it is.
 export function App() {
@@ -160,7 +162,7 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
 
   return (
     <div className="app">
-      <Sidebar signedIn={signedIn} projects={projects} error={sandboxes.error} active={active} newSessionId={NEW} onSelect={select} onClose={close} onNewSandbox={newSandboxOn} onAttach={(sandbox) => void sandboxes.whileBusy(sandbox, () => attach(sandbox))} busy={sandboxes.busy} />
+      <Sidebar signedIn={signedIn} projects={projects} error={sandboxes.error} active={active} newSessionId={NEW} settingsId={SETTINGS} onSelect={select} onClose={close} onNewSandbox={newSandboxOn} onAttach={(sandbox) => void sandboxes.whileBusy(sandbox, () => attach(sandbox))} busy={sandboxes.busy} />
       <main className="main">
         {running.map((one) => (
           <Terminal
@@ -186,6 +188,7 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
             onNewSandbox={newSandboxOn}
           />
         )}
+        {active === SETTINGS && <SettingsPage />}
         {active === NEW && <LaunchSession onLaunch={launch} error={error} initialProjectPath={launchPath} />}
       </main>
     </div>

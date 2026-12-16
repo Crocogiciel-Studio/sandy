@@ -27,7 +27,7 @@
 
 - Terminal : xterm.js avec l'addon WebGL, et repli sur le renderer DOM si le contexte WebGL est perdu. Son thème est dérivé des tokens et suit le thème du système.
 
-- Bannière de domaine bloqué : sous l'en-tête du terminal, non modale, bordure `--attention`, une ligne par hôte bloqué. « Keep blocked » est l'action mise en avant ; « Allow … permanently » crée une règle limitée à la sandbox (hôte exact, port compris), jamais globale. Elle ne prend pas le focus : l'utilisateur peut être en train de taper à l'agent.
+- Bannière de domaine bloqué : sous l'en-tête du terminal, non modale, bordure `--attention`, une ligne par hôte bloqué. « Keep blocked » est l'action mise en avant, avec la case « Don't warn me again for this sandbox » (silence la bannière pour cet hôte exact dans cette sandbox, sans rien autoriser) ; « Allow … permanently » crée une règle limitée à la sandbox (hôte exact, port compris), jamais globale. Elle ne prend pas le focus : l'utilisateur peut être en train de taper à l'agent.
 
 ## Layout
 
@@ -36,4 +36,5 @@
 - Le terminal occupe la zone principale ; son filet est la frontière de sandbox (`--isolated` en cours, `--line` terminée).
 - Actions (fermer, arrêter, supprimer) visibles au survol ou au focus clavier seulement. Pas de cartes ni de dégradés.
 - Styles en classes dans `app.css`, pas d'inline. Vocabulaire de l'utilisateur, pas celui de `sbx`.
+- Réglages : lien « Settings » en bas de la sidebar, page dans la zone principale (notifications desktop, domaines ignorés par sandbox avec « Warn again »).
 - À venir : palette `⌘K`.

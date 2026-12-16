@@ -11,6 +11,7 @@ interface Props {
   error?: string;
   active: string;
   newSessionId: string;
+  settingsId: string;
   onSelect: (id: string) => void;
   onClose: (session: OpenSession) => void;
   onNewSandbox: (projectPath: string) => void;
@@ -21,7 +22,7 @@ interface Props {
 
 const attachable = (project: Project): SandboxSummary[] => project.sandboxes.filter((sandbox) => sandbox.workspaces.length > 0);
 
-export function Sidebar({ signedIn, projects, error, active, newSessionId, onSelect, onClose, onNewSandbox, onAttach, busy }: Props) {
+export function Sidebar({ signedIn, projects, error, active, newSessionId, settingsId, onSelect, onClose, onNewSandbox, onAttach, busy }: Props) {
   // Project whose sandbox choice is open.
   const [choosing, setChoosing] = useState<string>();
   useEffect(() => {
@@ -141,6 +142,9 @@ export function Sidebar({ signedIn, projects, error, active, newSessionId, onSel
           {error}
         </p>
       )}
+      <button type="button" className="settings-link" aria-current={active === settingsId} onClick={() => onSelect(settingsId)}>
+        Settings
+      </button>
       {signedIn && <p className="account quiet">Signed in to Docker</p>}
     </nav>
   );

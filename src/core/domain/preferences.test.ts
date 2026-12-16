@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_PREFERENCES, ignoreHost, isHostIgnored, parsePreferences, unignoreHost } from './preferences';
+
+describe('parsePreferences', () => {
+  it('reads a valid file', () => {
+    expect(parsePreferences({ notifications: false, ignoredHosts: { box: ['a.com'] } })).toEqual({ notifications: false, ignoredHosts: { box: ['a.com'] } });
+  });
+
+  it.each([undefined, null, 'x', 3, [], {}])('falls back to the defaults for %j', (raw) => {
+    expect(parsePreferences(raw)).toEqual(DEFAULT_PREFERENCES);
+  });
+
+  it('drops what is malformed and keeps the rest', () => {
+    const parsed = parsePreferences({ notifications: 'no', ignoredHosts: { a: ['x.com'], b: 'x.com', c: [1], d: [] } });
+    expect(parsed).toEqual({ notifications: true, ignoredHosts: { a: ['x.com'] } });
+  });
+});
+
+describe('ignored hosts', () => {
+  const ignored = ignoreHost(DEFAULT_PREFERENCES, 'box', 'a.com:8080');
+
+  it('ignores a host for one sandbox and exact host (port included)', () => {
+    expect(isHostIgnored(ignored, 'box', 'a.com:8080')).toBe(true);
+    expect(isHostIgnored(ignored, 'other', 'a.com:8080')).toBe(false);
+    expect(isHostIgnored(ignored, 'box', 'a.com')).toBe(false);
+    expect(isHostIgnored(ignored, 'box', 'a.com:443')).toBe(false);
+  });
+
+  it('ignores a host once', () => {
+    expect(ignoreHost(ignored, 'box', 'a.com:8080')).toBe(ignored);
+  });
+
+  it('stops ignoring and forgets the empty sandbox', () => {
+    expect(unignoreHost(ignored, 'box', 'a.com:8080').ignoredHosts).toEqual({});
+    expect(unignoreHost(ignoreHost(ignored, 'box', 'b.com'), 'box', 'b.com').ignoredHosts).toEqual({ box: ['a.com:8080'] });
+  });
+
+  it('does not take a sandbox name for an object property', () => {
+    expect(isHostIgnored(DEFAULT_PREFERENCES, 'constructor', 'a.com')).toBe(false);
+    expect(isHostIgnored(ignoreHost(DEFAULT_PREFERENCES, '__proto__', 'a.com'), '__proto__', 'a.com')).toBe(true);
+  });
+});

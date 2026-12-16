@@ -26,6 +26,7 @@ const api: SandyApi = {
     attach: (request) => ipcRenderer.invoke('session:attach', request),
     blockedHosts: (id) => ipcRenderer.invoke('session:blocked-hosts', id),
     allowHost: (id, host) => ipcRenderer.invoke('session:allow-host', id, host),
+    ignoreHost: (id, host) => ipcRenderer.invoke('session:ignore-host', id, host),
     listLive: () => ipcRenderer.invoke('session:list-live'),
     prepareDrop: (id, hostPaths) => ipcRenderer.invoke('session:prepare-drop', id, hostPaths),
     pasteImage: (id, image, mimeType) => ipcRenderer.invoke('session:paste-image', id, image, mimeType),
@@ -40,6 +41,11 @@ const api: SandyApi = {
   notification: {
     notify: (id, title, body) => ipcRenderer.send('notification:notify', id, title, body),
     onOpenSession: (listener) => subscribe('notification:open-session', listener),
+  },
+  preferences: {
+    get: () => ipcRenderer.invoke('preferences:get'),
+    setNotifications: (enabled) => ipcRenderer.invoke('preferences:set-notifications', enabled),
+    unignoreHost: (sandbox, host) => ipcRenderer.invoke('preferences:unignore-host', sandbox, host),
   },
   files: {
     pathsFor: (files) => files.map((file) => webUtils.getPathForFile(file)).filter((path) => path !== ''),
