@@ -1,3 +1,4 @@
+import { appendFile } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog } from 'electron';
 import { SbxSandboxProvider } from '../../adapters/sandbox/sbx/sbx-sandbox-provider';
@@ -68,6 +69,12 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(start);
 }
 
+// Why sandy thought sbx was signed out (it sometimes is not): the raw sbx output and the PATH it ran with.
+function traceSignedOut(report: string): void {
+  const entry = `--- ${new Date().toISOString()}\nPATH=${process.env['PATH'] ?? ''}\n${report}\n`;
+  appendFile(join(app.getPath('userData'), 'signed-out-trace.log'), entry, () => undefined);
+}
+
 async function start(): Promise<void> {
   // Packaged builds get their icon from electron-builder; in dev the dock would show Electron's.
   if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), 'build/icon.png'));
@@ -81,7 +88,7 @@ async function start(): Promise<void> {
   registerTerminalIpc(terminal);
   // Kits shipped with the app (electron-builder `extraResources`); sbx builds them from source on sandbox creation.
   const bundledKit = (name: string): string => join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'kits', name);
-  const sandbox = new SbxSandboxProvider(undefined, undefined, [bundledKit('playwright')]);
+  const sandbox = new SbxSandboxProvider(undefined, undefined, [bundledKit('playwright')], traceSignedOut);
   registerSbxIpc({ sandbox, terminal });
   registerSessionIpc({ sandbox, terminal });
   registerNotificationIpc(showWindow);
