@@ -27,7 +27,7 @@
 
 - Terminal : xterm.js avec l'addon WebGL, et repli sur le renderer DOM si le contexte WebGL est perdu. Son thème est dérivé des tokens et suit le thème du système.
 
-- Bannière de domaine bloqué : sous l'en-tête du terminal, non modale, bordure `--attention`, une ligne par hôte bloqué. « Keep blocked » est l'action mise en avant, avec la case « Don't warn me again for this sandbox » (silence la bannière pour cet hôte exact dans cette sandbox, sans rien autoriser) ; « Allow … permanently » crée une règle limitée à la sandbox (hôte exact, port compris), jamais globale. Elle ne prend pas le focus : l'utilisateur peut être en train de taper à l'agent.
+- Bannière de domaine bloqué : sous l'en-tête du terminal, non modale, bordure `--attention`, une ligne par hôte bloqué. « Keep blocked » est l'action mise en avant, avec la case « Don't warn me again for this sandbox » (silence la bannière pour cet hôte exact dans cette sandbox, sans rien autoriser) ; « Allow … permanently » crée une règle limitée à la sandbox (hôte exact, port compris), jamais globale. La case « Once allowed, tell the agent to retry » (cochée par défaut) fait écrire à sandy un message `[sandy] …` dans la session après l'autorisation, retenu tant que l'agent demande une permission. Elle ne prend pas le focus : l'utilisateur peut être en train de taper à l'agent.
 
 ## Layout
 

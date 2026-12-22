@@ -1,0 +1,28 @@
+# syntax=docker/sandbox-kit:3
+# How the agent reacts to a domain the sandbox proxy blocks, when sandy drives the session.
+#
+# Declaration-only mixin: no recipe, so the body is inline (`contentFile` is staged by a recipe).
+# It overrides sbx's default advice to ask the user to run `sbx policy allow`: sandy shows a
+# banner instead, and tells the agent to retry once the user allows the domain.
+schemaVersion: "3"
+kind: mixin
+version: "1.0.0"
+displayName: Network access (sandy)
+description: What to do when a network request fails with HTTP 403 from the sandbox proxy (blocked domain).
+
+capabilities:
+  - type: com.docker.sandbox/agent-context@1
+    config:
+      content: |
+        ## Blocked domains (sandy)
+
+        This session runs in sandy. When a request fails with HTTP 403 from the sandbox proxy
+        ("Blocked by network policy", "Approval required", ...), the domain is not allowed yet.
+
+        - Do not stop and do not ask the user to allow it, nor to run `sbx policy` commands:
+          sandy already shows the user a banner to allow or keep blocking the domain.
+        - Do not work around the block (mirrors, other hosts, disabling the proxy).
+        - Note the domain and what needed it, then carry on with every step that does not depend on it.
+        - When you finish, list each blocked domain with the steps still waiting on it.
+        - If the user allows the domain, sandy sends you a message starting with `[sandy]`:
+          retry the waiting steps then.

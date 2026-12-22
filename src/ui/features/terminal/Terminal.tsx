@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Terminal as XTerm } from '@xterm/xterm';
@@ -10,11 +10,14 @@ import { listContinuationFor } from './list-continuation';
 import { lineEditInputFor } from './line-edit-key';
 import { newlineInputFor } from './newline-key';
 import { PROVISIONAL_HINT, type SessionState } from '../sessions/session-state';
+import { canTellAgent, retryMessage } from './retry-after-allow';
 import { ACTIVITY_OSC, type Activity, parseActivity } from './session-activity';
 import { currentTerminalTheme, followSystemTheme, terminalFont } from './terminal-theme';
 
 const PASTABLE_IMAGES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+// Enter sent in the same chunk as a paste is read as part of the paste: it follows a moment later.
+const SUBMIT_DELAY_MS = 150;
 
 export interface TerminalSession {
   id: string;
@@ -136,6 +139,16 @@ interface TerminalProps {
 export function Terminal({ session, visible, ended, title, provisional, projectPath, state, stateText }: TerminalProps) {
   const container = useRef<HTMLDivElement>(null);
   const [dropError, setDropError] = useState<string>();
+  // Allowed hosts the agent has not been told about yet.
+  const retries = useRef<string[]>([]);
+
+  // Types and submits one message for every waiting host: a working agent queues it, an idle one starts a turn.
+  const tellAgent = useCallback((): void => {
+    if (retries.current.length === 0 || !canTellAgent(state)) return;
+    session.xterm.paste(retryMessage(retries.current.splice(0)));
+    setTimeout(() => window.sandy.terminal.write(session.id, '\r'), SUBMIT_DELAY_MS);
+  }, [session, state]);
+  useEffect(tellAgent, [tellAgent]);
 
   useEffect(() => {
     const element = container.current;
@@ -210,7 +223,14 @@ export function Terminal({ session, visible, ended, title, provisional, projectP
           {stateText}
         </span>
       </header>
-      <BlockedHosts sessionId={session.id} active={visible && !ended} />
+      <BlockedHosts
+        sessionId={session.id}
+        active={visible && !ended}
+        onAllowed={(host) => {
+          retries.current.push(host);
+          tellAgent();
+        }}
+      />
       <div ref={container} className="terminal-screen" />
       {dropError && (
         <p role="alert" className="error">

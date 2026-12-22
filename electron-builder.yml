@@ -12,6 +12,8 @@ extraResources:
     to: icon.png
   - from: kits/playwright
     to: kits/playwright
+  - from: kits/network
+    to: kits/network
 # node-pty is native: it must stay outside the asar. It ships N-API prebuilds for every
 # platform and arch, so nothing needs recompiling for Electron.
 npmRebuild: false
