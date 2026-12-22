@@ -90,7 +90,7 @@ async function start(): Promise<void> {
   registerTerminalIpc(terminal);
   // Kits shipped with the app (electron-builder `extraResources`); sbx builds them from source on sandbox creation.
   const bundledKit = (name: string): string => join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'kits', name);
-  const sandbox = new SbxSandboxProvider(undefined, undefined, [bundledKit('playwright')], traceSignedOut);
+  const sandbox = new SbxSandboxProvider(undefined, undefined, [bundledKit('playwright'), bundledKit('network')], traceSignedOut);
   const preferences = registerPreferencesIpc(new JsonFilePreferencesStore(join(app.getPath('userData'), 'preferences.json')));
   registerSbxIpc({ sandbox, terminal });
   registerSessionIpc({ sandbox, terminal, preferences });
