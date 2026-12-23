@@ -1,0 +1,60 @@
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { SessionHeader } from '../sessions/SessionHeader';
+import type { SessionState } from '../sessions/session-state';
+import { Composer } from './Composer';
+import { FeedItem } from './FeedItem';
+import { openRequestsOf } from './feed-state';
+import type { FeedSession } from './open-feed';
+import { RequestCard } from './RequestCard';
+
+// Within this distance of the bottom, the thread follows new entries.
+const STICK_PX = 32;
+
+// Stays mounted while hidden, like a terminal, so its scroll position and drafts survive switching sessions.
+interface FeedViewProps {
+  session: FeedSession;
+  visible: boolean;
+  ended: boolean;
+  title: string;
+  provisional: boolean;
+  projectPath: string;
+  state: SessionState;
+  stateText: string;
+}
+
+export function FeedView({ session, visible, ended, title, provisional, projectPath, state, stateText }: FeedViewProps) {
+  const { feed, truncated } = useSyncExternalStore(session.subscribe, session.snapshot);
+  const frame = useRef<HTMLDivElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+  const requests = ended ? [] : openRequestsOf(feed);
+
+  useLayoutEffect(() => {
+    const element = thread.current;
+    if (element && visible && atBottom.current) element.scrollTop = element.scrollHeight;
+  }, [feed, visible, requests.length]);
+
+  return (
+    <div ref={frame} className="feed" data-state={ended ? 'ended' : 'running'} hidden={!visible}>
+      <SessionHeader title={title} provisional={provisional} projectPath={projectPath} state={state} stateText={stateText} />
+      <div
+        ref={thread}
+        className="feed-thread"
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < STICK_PX;
+        }}
+      >
+        {truncated && <p className="feed-notice">Earlier messages were dropped: this session started before what is shown.</p>}
+        {feed.items.length === 0 && !truncated && <p className="feed-notice">{ended ? 'The session ended before anything was said.' : 'Tell the agent what to do.'}</p>}
+        {feed.items.map((item, index) => (
+          <FeedItem key={index} item={item} />
+        ))}
+      </div>
+      {requests.map((request) => (
+        <RequestCard key={request.requestId} sessionId={session.id} request={request} />
+      ))}
+      <Composer sessionId={session.id} ended={ended} dropTarget={frame} />
+    </div>
+  );
+}

@@ -9,13 +9,14 @@ import { formatDroppedPaths } from './dropped-paths';
 import { listContinuationFor } from './list-continuation';
 import { lineEditInputFor } from './line-edit-key';
 import { newlineInputFor } from './newline-key';
-import { PROVISIONAL_HINT, type SessionState } from '../sessions/session-state';
+import { SessionHeader } from '../sessions/SessionHeader';
+import type { SessionState } from '../sessions/session-state';
 import { canTellAgent, retryMessage } from './retry-after-allow';
 import { ACTIVITY_OSC, type Activity, parseActivity } from './session-activity';
 import { currentTerminalTheme, followSystemTheme, terminalFont } from './terminal-theme';
 
-const PASTABLE_IMAGES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+export const PASTABLE_IMAGES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 // Enter sent in the same chunk as a paste is read as part of the paste: it follows a moment later.
 const SUBMIT_DELAY_MS = 150;
 
@@ -211,18 +212,7 @@ export function Terminal({ session, visible, ended, title, provisional, projectP
 
   return (
     <div className="terminal" data-state={ended ? 'ended' : 'running'} style={{ display: visible ? 'flex' : 'none' }}>
-      <header className="terminal-header">
-        <span className="dot" data-state={state} aria-hidden="true" />
-        <strong className="session-name" data-provisional={provisional || undefined} title={provisional ? PROVISIONAL_HINT : title}>
-          {title}
-        </strong>
-        <span className="quiet" title={projectPath}>
-          {projectPath.split(/[\\/]/).filter(Boolean).at(-1) ?? projectPath}
-        </span>
-        <span className="row-state" data-state={state} role="status">
-          {stateText}
-        </span>
-      </header>
+      <SessionHeader title={title} provisional={provisional} projectPath={projectPath} state={state} stateText={stateText} />
       <BlockedHosts
         sessionId={session.id}
         active={visible && !ended}
