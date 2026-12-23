@@ -138,6 +138,16 @@ describe('startSession', () => {
       expect(session).toEqual({ id: 'pipe-1', feed: { codec: expect.anything(), events: [{ type: 'notice', text: 'in {"hello":1}' }] } });
     });
 
+    it('opens nothing when the launch is cancelled as the sandbox gets ready', async () => {
+      const controller = new AbortController();
+      const { deps, steps } = setup(async () => controller.abort());
+
+      await expect(
+        startSession({ ...deps, progress: { signal: controller.signal } }, { agent: 'claude', projectPath: '/srv/app', cols: 80, rows: 24, view: 'formatted' }),
+      ).rejects.toThrow('aborted');
+      expect(steps).toEqual(['prepare']);
+    });
+
     it('opens a terminal as today for an agent without a protocol', async () => {
       const { deps, steps, opened } = setup();
 

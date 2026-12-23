@@ -1,7 +1,7 @@
 import type { FeedEvent, SessionView } from '../domain/feed';
 import { sessionName } from '../domain/session-name';
 import type { AgentCodec, AgentProtocol } from '../ports/agent-protocol';
-import type { SandboxProvider } from '../ports/sandbox-provider';
+import type { PrepareProgress, SandboxProvider } from '../ports/sandbox-provider';
 import type { TerminalProvider } from '../ports/terminal-provider';
 
 export interface SessionDeps {
@@ -9,6 +9,8 @@ export interface SessionDeps {
   terminal: TerminalProvider;
   // Agents that can be shown in the formatted view.
   protocols: readonly AgentProtocol[];
+  // Follows the sandbox's preparation, the slow part of a formatted launch.
+  progress?: PrepareProgress;
 }
 
 export interface StartSession {
@@ -51,7 +53,8 @@ export async function openAgentSession(
     return { id: await deps.terminal.open({ command, args, cwd: projectPath, cols, rows, meta: { ...meta, view: 'terminal' } }) };
   }
   // sbx exec needs a running sandbox, and `sbx run -d` creates it with its kits.
-  await deps.sandbox.prepare({ agent, projectPath, name });
+  await deps.sandbox.prepare({ agent, projectPath, name }, deps.progress);
+  deps.progress?.signal?.throwIfAborted();
   const codec = protocol.open({ cwd: projectPath, ...(resumeId ? { resumeId } : {}) });
   const { command, args } = deps.sandbox.streamCommand({ name, projectPath, argv: codec.args() });
   const id = await deps.terminal.open({

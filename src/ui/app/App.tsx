@@ -2,6 +2,7 @@ import './app.css';
 import { useEffect, useRef, useState } from 'react';
 import type { SandboxSummary } from '../../contracts/api';
 import { LaunchSession, type LaunchRequest } from '../features/sessions/LaunchSession';
+import { LaunchProgress, type PendingLaunch } from '../features/sessions/LaunchProgress';
 import { ProjectPage } from '../features/sessions/ProjectPage';
 import { buildProjects, projectViewId } from '../features/sessions/projects';
 import { parseTitle } from '../features/terminal/session-title';
@@ -24,6 +25,8 @@ const SETTINGS = 'settings';
 // A formatted session has no screen; the host still takes a size.
 const FEED_COLS = 80;
 const FEED_ROWS = 24;
+// The launch panel shows the end of sbx's output; launch.log has all of it.
+const MAX_LAUNCH_LINES = 500;
 
 interface SessionEvents {
   onExit: (id: string, exitCode: number) => void;
@@ -65,6 +68,8 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
   const [error, setError] = useState<string>();
   // Folder the new-session form starts with, when it was opened from a project's page.
   const [launchPath, setLaunchPath] = useState<string>();
+  // Formatted launches still preparing their sandbox, or failed and not dismissed yet.
+  const [launches, setLaunches] = useState<PendingLaunch[]>([]);
   const sandboxes = useSandboxes();
   const { refresh } = sandboxes;
 
@@ -89,6 +94,44 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
       }),
     [],
   );
+
+  const updateLaunch = (id: string, change: (launch: PendingLaunch) => PendingLaunch): void =>
+    setLaunches((all) => all.map((one) => (one.id === id ? change(one) : one)));
+  const dropLaunch = (id: string): void => setLaunches((all) => all.filter((one) => one.id !== id));
+
+  useEffect(
+    () => window.sandy.session.onLaunchOutput((id, line) => updateLaunch(id, (one) => ({ ...one, lines: [...one.lines, line].slice(-MAX_LAUNCH_LINES) }))),
+    [],
+  );
+
+  // Opens a formatted session, with a panel on the new-session screen until its sandbox is ready.
+  async function openFormatted(agent: string, projectPath: string, title: string, start: (launchId: string) => Promise<StartedFeed>): Promise<void> {
+    const id = crypto.randomUUID();
+    setLaunches((all) => [...all, { id, title, startedAt: Date.now(), lines: [] }]);
+    setActive(NEW);
+    let failure: string | undefined;
+    await open(
+      agent,
+      projectPath,
+      connectFeed(async () => {
+        const result = await start(id).catch((reason: unknown) => ({ ok: false as const, message: reason instanceof Error ? reason.message : String(reason) }));
+        if (!result.ok) failure = result.message;
+        return result;
+      }),
+    );
+    if (failure === undefined) return dropLaunch(id);
+    const error = failure;
+    // The panel shows the failure; a cancelled launch has nothing to tell.
+    setError(undefined);
+    setLaunches((all) => all.flatMap((one) => (one.id !== id ? [one] : one.cancelling ? [] : [{ ...one, error }])));
+    // sbx may have created the sandbox before it failed.
+    void refresh(true);
+  }
+
+  function cancelLaunch(id: string): void {
+    updateLaunch(id, (one) => ({ ...one, cancelling: true }));
+    window.sandy.session.cancelLaunch(id);
+  }
 
   async function open(
     agent: string,
@@ -168,13 +211,13 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
 
   const launch = async ({ agent, projectPath, view }: LaunchRequest): Promise<void> => {
     const { session } = window.sandy;
-    await open(
-      agent,
-      projectPath,
-      view === 'formatted'
-        ? connectFeed(() => session.start({ agent, projectPath, cols: FEED_COLS, rows: FEED_ROWS, view }))
-        : connectTerminal((cols, rows) => session.start({ agent, projectPath, cols, rows })),
-    );
+    if (view === 'formatted') {
+      // The form comes back with the same folder if the launch fails.
+      setLaunchPath(projectPath);
+      await openFormatted(agent, projectPath, `New ${agent} sandbox`, (launchId) => session.start({ agent, projectPath, cols: FEED_COLS, rows: FEED_ROWS, view, launchId }));
+    } else {
+      await open(agent, projectPath, connectTerminal((cols, rows) => session.start({ agent, projectPath, cols, rows })));
+    }
   };
 
   // Re-attaching follows the default view, when the agent has a formatted one.
@@ -183,7 +226,7 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
     const [saved, formatted] = await Promise.all([preferences.get(), session.formattedAgents()]).catch(() => [undefined, [] as string[]] as const);
     const projectPath = workspaces[0] ?? name;
     if (saved?.defaultView === 'formatted' && formatted.includes(agent)) {
-      await open(agent, projectPath, connectFeed(() => session.attach({ name, cols: FEED_COLS, rows: FEED_ROWS, view: 'formatted' })));
+      await openFormatted(agent, projectPath, name, (launchId) => session.attach({ name, cols: FEED_COLS, rows: FEED_ROWS, view: 'formatted', launchId }));
     } else {
       await open(agent, projectPath, connectTerminal((cols, rows) => session.attach({ name, cols, rows })));
     }
@@ -245,7 +288,8 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
           />
         )}
         {active === SETTINGS && <SettingsPage />}
-        {active === NEW && <LaunchSession onLaunch={launch} error={error} initialProjectPath={launchPath} />}
+        {active === NEW && launches.map((one) => <LaunchProgress key={one.id} launch={one} onCancel={() => cancelLaunch(one.id)} onDismiss={() => dropLaunch(one.id)} />)}
+        {active === NEW && launches.length === 0 && <LaunchSession onLaunch={launch} error={error} initialProjectPath={launchPath} />}
       </main>
     </div>
   );

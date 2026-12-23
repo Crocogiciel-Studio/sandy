@@ -83,6 +83,10 @@ function traceSignedOut(report: string): void {
 // Directories of `kits/`. `node` serves `aidd` and `playwright`, which require it.
 const CLAUDE_KITS = ['node', 'aidd', 'statusline', 'playwright', 'network'];
 
+function traceLaunch(line: string): void {
+  appendFile(join(app.getPath('userData'), 'launch.log'), `${new Date().toISOString()} ${line}\n`, () => undefined);
+}
+
 async function start(): Promise<void> {
   // Packaged builds get their icon from electron-builder; in dev the dock would show Electron's.
   if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), 'build/icon.png'));
@@ -102,7 +106,7 @@ async function start(): Promise<void> {
   const sandbox = new SbxSandboxProvider(undefined, CLAUDE_KITS.map(bundledKit), traceSignedOut);
   const preferences = registerPreferencesIpc(new JsonFilePreferencesStore(join(app.getPath('userData'), 'preferences.json')));
   registerSbxIpc({ sandbox, terminal });
-  registerSessionIpc({ sandbox, terminal, protocols, feed, preferences });
+  registerSessionIpc({ sandbox, terminal, protocols, feed, preferences, traceLaunch });
   registerNotificationIpc(showWindow, preferences);
   createWindow();
   if (process.platform !== 'darwin') createTray(showWindow);

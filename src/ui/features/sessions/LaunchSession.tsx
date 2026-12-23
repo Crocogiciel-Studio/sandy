@@ -84,9 +84,8 @@ export function LaunchSession({
         </>
       )}
       <button type="submit" className="primary" disabled={!projectPath || !agent || launching}>
-        {launching ? 'Preparing sandbox…' : 'Launch'}
+        {launching ? 'Launching…' : 'Launch'}
       </button>
-      {launching && <p className="quiet launch-hint">Creating or starting the sandbox can take a few minutes.</p>}
       {error && (
         <p role="alert" className="error">
           {error}

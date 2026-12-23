@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { BrowserWindow, dialog, ipcMain } from 'electron';
+import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
 import type {
   ActionResult,
@@ -14,7 +14,7 @@ import type {
   StartSessionResult,
 } from '../../../contracts/api';
 import type { AgentProtocol } from '../../../core/ports/agent-protocol';
-import type { SandboxProvider } from '../../../core/ports/sandbox-provider';
+import type { PrepareProgress, SandboxProvider } from '../../../core/ports/sandbox-provider';
 import { CommandNotFoundError, type TerminalProvider } from '../../../core/ports/terminal-provider';
 import { sandboxDropPath } from '../../../core/domain/dropped-file';
 import { sessionName } from '../../../core/domain/session-name';
@@ -41,6 +41,8 @@ export function registerSessionIpc(deps: {
   protocols: readonly AgentProtocol[];
   feed: FeedRegistry;
   preferences: PreferencesHolder;
+  // Keeps a trace of each formatted launch, to find out where one got stuck.
+  traceLaunch: (line: string) => void;
 }): void {
   const sessions = new Map<string, { sandboxName: string; projectPath: string; startedAt: number; allowedHosts: Set<string> }>();
   deps.terminal.onExit((id) => sessions.delete(id));
@@ -50,6 +52,37 @@ export function registerSessionIpc(deps: {
     sessions.set(id, { sandboxName, projectPath, startedAt: Date.now(), allowedHosts: new Set() });
     if (feed) deps.feed.adopt(id, { agent, sandboxName, projectPath, ...(resumeId ? { resumeId } : {}) }, feed.codec, feed.events);
   };
+
+  const launches = new Map<string, AbortController>();
+  ipcMain.on('session:cancel-launch', (_event, launchId: unknown) => {
+    if (typeof launchId === 'string') launches.get(launchId)?.abort();
+  });
+
+  // Runs a launch the renderer can follow and cancel by its id; every step goes to the trace.
+  async function followed<T extends OpenedSession>(event: IpcMainInvokeEvent, launchId: unknown, label: string, run: (progress: PrepareProgress) => Promise<T>): Promise<T> {
+    // Terminal launches show sbx's output themselves.
+    if (typeof launchId !== 'string') return run({});
+    const controller = new AbortController();
+    launches.set(launchId, controller);
+    const trace = (line: string): void => deps.traceLaunch(`[${launchId.slice(0, 8)}] ${line}`);
+    trace(`launching ${label}`);
+    try {
+      const opened = await run({
+        signal: controller.signal,
+        onOutput: (line) => {
+          trace(line);
+          if (!event.sender.isDestroyed()) event.sender.send('session:launch-output', launchId, line);
+        },
+      });
+      trace('sandbox ready, agent started');
+      return opened;
+    } catch (error) {
+      trace(controller.signal.aborted ? 'cancelled' : `failed: ${error instanceof Error ? error.message : String(error)}`);
+      throw error;
+    } finally {
+      launches.delete(launchId);
+    }
+  }
 
   ipcMain.handle('session:pick-project', async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -75,7 +108,7 @@ export function registerSessionIpc(deps: {
 
   ipcMain.handle('session:formatted-agents', () => deps.sandbox.listAgents().filter((agent) => deps.protocols.some((one) => one.agent === agent)));
 
-  ipcMain.handle('session:start', async (_event, request: StartSessionRequest): Promise<StartSessionResult> => {
+  ipcMain.handle('session:start', async (event, request: StartSessionRequest): Promise<StartSessionResult> => {
     const { agent, projectPath, cols, rows } = request;
     const view = viewOf(request.view);
     if (!deps.sandbox.listAgents().includes(agent) || !isProjectDirectory(projectPath) || !isSize(cols) || !isSize(rows) || !view) {
@@ -84,7 +117,9 @@ export function registerSessionIpc(deps: {
     try {
       // Every launch is a new sandbox: re-attaching an existing one is "new session" on its row.
       const suffix = randomUUID().slice(0, 6);
-      const opened = await startSession(deps, { agent, projectPath, cols, rows, view, suffix });
+      const opened = await followed(event, request.launchId, `${agent} on ${projectPath}`, (progress) =>
+        startSession({ ...deps, progress }, { agent, projectPath, cols, rows, view, suffix }),
+      );
       track(opened, agent, sessionName(agent, projectPath, suffix), projectPath);
       return { ok: true, id: opened.id };
     } catch (error) {
@@ -117,14 +152,16 @@ export function registerSessionIpc(deps: {
   ipcMain.handle('session:stop-sandbox', manage(stopSandbox));
   ipcMain.handle('session:remove-sandbox', manage(removeSandbox));
 
-  ipcMain.handle('session:attach', async (_event, request: AttachSessionRequest): Promise<StartSessionResult> => {
+  ipcMain.handle('session:attach', async (event, request: AttachSessionRequest): Promise<StartSessionResult> => {
     const { name, cols, rows } = request;
     const view = viewOf(request.view);
     if (typeof name !== 'string' || !isSize(cols) || !isSize(rows) || !view) return { ok: false, message: 'Invalid session request.' };
     try {
       // Without a known conversation, the formatted view starts a new one.
       const resumeId = view === 'formatted' ? deps.feed.conversationOf(name) : undefined;
-      const opened = await attachSession(deps, { name, cols, rows, view, ...(resumeId ? { resumeId } : {}) });
+      const opened = await followed(event, request.launchId, `sandbox ${name}`, (progress) =>
+        attachSession({ ...deps, progress }, { name, cols, rows, view, ...(resumeId ? { resumeId } : {}) }),
+      );
       track(opened, opened.sandbox.agent, opened.sandbox.name, opened.sandbox.workspaces[0] ?? '', resumeId);
       return { ok: true, id: opened.id };
     } catch (error) {

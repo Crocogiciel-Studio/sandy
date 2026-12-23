@@ -17,6 +17,12 @@ export interface SandboxInfo {
   lastUsedAt?: string;
 }
 
+// Follows a long sandbox operation: each line it prints, and a way to give up on it.
+export interface PrepareProgress {
+  onOutput?: (line: string) => void;
+  signal?: AbortSignal;
+}
+
 export interface SandboxProvider {
   // The installed sbx version, or undefined when sbx is not installed. Rejects when sbx cannot report it.
   checkInstall(): Promise<{ version: string } | undefined>;
@@ -30,8 +36,8 @@ export interface SandboxProvider {
   // Rejects when the copy fails.
   copyIn(request: { sandboxName: string; hostPath: string; sandboxPath: string }): Promise<void>;
   sessionCommand(request: { agent: string; projectPath: string; name: string }): SessionCommand;
-  // Creates the sandbox (kits included) or restarts it, without starting a session. Rejects when sbx fails.
-  prepare(request: { agent: string; projectPath: string; name: string }): Promise<void>;
+  // Creates the sandbox (kits included) or restarts it, without starting a session. Rejects when sbx fails or `signal` aborts.
+  prepare(request: { agent: string; projectPath: string; name: string }, progress?: PrepareProgress): Promise<void>;
   // Runs `argv` in a prepared sandbox, on plain pipes, from the project directory.
   streamCommand(request: { name: string; projectPath: string; argv: readonly string[] }): SessionCommand;
   // Both reject when sbx fails.
