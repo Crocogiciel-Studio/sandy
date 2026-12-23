@@ -30,6 +30,13 @@ const api: SandyApi = {
     listLive: () => ipcRenderer.invoke('session:list-live'),
     prepareDrop: (id, hostPaths) => ipcRenderer.invoke('session:prepare-drop', id, hostPaths),
     pasteImage: (id, image, mimeType) => ipcRenderer.invoke('session:paste-image', id, image, mimeType),
+    formattedAgents: () => ipcRenderer.invoke('session:formatted-agents'),
+  },
+  feed: {
+    attach: (id) => ipcRenderer.invoke('feed:attach', id),
+    send: (id, reply) => ipcRenderer.invoke('feed:send', id, reply),
+    onEvents: (listener) => subscribe('feed:events', listener),
+    onExit: (listener) => subscribe('feed:exit', listener),
   },
   sbx: {
     check: () => ipcRenderer.invoke('sbx:check'),
@@ -46,6 +53,7 @@ const api: SandyApi = {
     get: () => ipcRenderer.invoke('preferences:get'),
     setNotifications: (enabled) => ipcRenderer.invoke('preferences:set-notifications', enabled),
     unignoreHost: (sandbox, host) => ipcRenderer.invoke('preferences:unignore-host', sandbox, host),
+    setDefaultView: (view) => ipcRenderer.invoke('preferences:set-default-view', view),
   },
   files: {
     pathsFor: (files) => files.map((file) => webUtils.getPathForFile(file)).filter((path) => path !== ''),

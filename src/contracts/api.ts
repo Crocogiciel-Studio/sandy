@@ -6,6 +6,7 @@ export interface SandyApi {
   files: FilesApi;
   notification: NotificationApi;
   preferences: PreferencesApi;
+  feed: FeedApi;
 }
 
 export interface TerminalApi {
@@ -40,7 +41,66 @@ export interface SessionApi {
   ignoreHost(id: string, host: string): Promise<ActionResult>;
   // Same for a clipboard image (png, jpeg, gif or webp): resolves with the sandbox path to type.
   pasteImage(id: string, image: ArrayBuffer, mimeType: string): Promise<PrepareDropResult>;
+  // Agents that can open in the formatted view; any other opens in a terminal.
+  formattedAgents(): Promise<string[]>;
 }
+
+// A formatted session: the agent's structured feed instead of a screen.
+export interface FeedApi {
+  // Everything the session exchanged so far. Live events for it arrive only after this resolves.
+  attach(id: string): Promise<AttachFeedResult>;
+  // Refused when malformed, or when it answers no open request.
+  send(id: string, reply: Reply): Promise<ActionResult>;
+  onEvents(listener: (id: string, events: FeedEvent[]) => void): () => void;
+  onExit(listener: (id: string, exitCode: number) => void): () => void;
+}
+
+// `truncated`: the oldest lines were dropped, so the feed misses its start.
+export type AttachFeedResult = { ok: true; events: FeedEvent[]; truncated: boolean } | { ok: false; message: string };
+
+// Mirrors of src/core/domain/feed.ts: the renderer imports only contracts.
+export type SessionView = 'terminal' | 'formatted';
+
+export interface QuestionOption {
+  label: string;
+  description: string;
+}
+
+export interface Question {
+  // Also the key of its answer.
+  question: string;
+  header: string;
+  options: readonly QuestionOption[];
+  multiSelect: boolean;
+}
+
+// `oldText` is empty when the whole file is written.
+export interface TextEdit {
+  oldText: string;
+  newText: string;
+}
+
+export type RequestOutcome = 'allowed' | 'denied' | 'answered' | 'cancelled';
+
+export type FeedEvent =
+  | { type: 'user-message'; text: string }
+  // Raw markdown.
+  | { type: 'agent-text'; text: string }
+  | { type: 'tool-call'; id: string; name: string; summary: string }
+  // `callId` links it to its tool-call or file-edit. `truncated`: `text` was cut for display.
+  | { type: 'tool-result'; callId: string; isError: boolean; text: string; truncated: boolean }
+  | { type: 'file-edit'; id: string; tool: string; path: string; edits: readonly TextEdit[] }
+  | { type: 'permission-request'; requestId: string; tool: string; summary: string; reason?: string }
+  | { type: 'question'; requestId: string; questions: readonly Question[] }
+  | { type: 'request-resolved'; requestId: string; outcome: RequestOutcome }
+  | { type: 'turn-ended'; isError: boolean }
+  | { type: 'notice'; text: string };
+
+// `answers` maps each question to its answer (several choices comma-separated).
+export type Reply =
+  | { type: 'message'; text: string }
+  | { type: 'permission'; requestId: string; allow: boolean; message?: string }
+  | { type: 'answers'; requestId: string; answers: Readonly<Record<string, string>> };
 
 export interface NotificationApi {
   // System notification for a session; clicking it shows the window and fires onOpenSession.
@@ -52,6 +112,8 @@ export interface Preferences {
   notifications: boolean;
   // Hosts the blocked-domain banner stays silent about, per sandbox name.
   ignoredHosts: Readonly<Record<string, readonly string[]>>;
+  // How a new session opens unless chosen otherwise at launch.
+  defaultView: SessionView;
 }
 
 export interface PreferencesApi {
@@ -59,6 +121,7 @@ export interface PreferencesApi {
   setNotifications(enabled: boolean): Promise<Preferences>;
   // Warns again about a host ignored for a sandbox.
   unignoreHost(sandbox: string, host: string): Promise<Preferences>;
+  setDefaultView(view: SessionView): Promise<Preferences>;
 }
 
 export interface FilesApi {
@@ -71,6 +134,8 @@ export interface StartSessionRequest {
   projectPath: string;
   cols: number;
   rows: number;
+  // Defaults to `terminal`; `formatted` opens a terminal anyway for an agent without a formatted view.
+  view?: SessionView;
 }
 
 // `data` redraws the session in a terminal of `cols` x `rows`.
@@ -80,6 +145,7 @@ export interface LiveSession {
   id: string;
   agent: string;
   projectPath: string;
+  view: SessionView;
 }
 
 export type StartSessionResult = { ok: true; id: string } | { ok: false; message: string };
@@ -102,6 +168,8 @@ export interface AttachSessionRequest {
   name: string;
   cols: number;
   rows: number;
+  // As for StartSessionRequest. `formatted` continues the sandbox's last conversation when sandy knows it.
+  view?: SessionView;
 }
 
 export type ActionResult = { ok: true } | { ok: false; message: string };

@@ -2,7 +2,8 @@ import { BrowserWindow, ipcMain } from 'electron';
 import type { AttachTerminalResult } from '../../../contracts/api';
 import type { TerminalProvider } from '../../../core/ports/terminal-provider';
 
-export function registerTerminalIpc(terminal: TerminalProvider): void {
+// `isPipe`: sessions whose input is an agent protocol, written only through `feed:send`.
+export function registerTerminalIpc(terminal: TerminalProvider, isPipe: (id: string) => boolean): void {
   const broadcast = (channel: string, ...args: unknown[]): void =>
     BrowserWindow.getAllWindows().forEach((window) => window.webContents.send(channel, ...args));
 
@@ -10,13 +11,15 @@ export function registerTerminalIpc(terminal: TerminalProvider): void {
   terminal.onExit((id, exitCode) => broadcast('terminal:exit', id, exitCode));
 
   ipcMain.on('terminal:write', (_event, id: unknown, data: unknown) => {
-    if (typeof id === 'string' && typeof data === 'string') terminal.write(id, data);
+    if (typeof id === 'string' && typeof data === 'string' && !isPipe(id)) terminal.write(id, data);
   });
   ipcMain.on('terminal:resize', (_event, id: unknown, cols: unknown, rows: unknown) => {
-    if (typeof id === 'string' && isSize(cols) && isSize(rows)) terminal.resize(id, cols, rows);
+    if (typeof id === 'string' && isSize(cols) && isSize(rows) && !isPipe(id)) terminal.resize(id, cols, rows);
   });
   ipcMain.handle('terminal:attach', async (_event, id: unknown): Promise<AttachTerminalResult> => {
     if (typeof id !== 'string') return { ok: false, message: 'Invalid request.' };
+    // Attaching would also hand the feed's live lines to nobody: the feed attaches its own sessions.
+    if (isPipe(id)) return { ok: false, message: 'That session has no terminal.' };
     try {
       const attached = await terminal.attach(id);
       // A pipe session has no screen to draw.
