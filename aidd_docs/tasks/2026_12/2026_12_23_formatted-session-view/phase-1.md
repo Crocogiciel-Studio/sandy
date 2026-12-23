@@ -53,7 +53,7 @@ status: done
 > Un processus à tubes vit dans le pty-host comme un PTY.
 
 1. `host.ts` : `open` avec `kind: 'pipe'` lance `child_process.spawn` (même résolution d'exécutable, même env et PATH que le PTY) ; découpe stdout et stderr en lignes (`\n`, `\r` final retiré) ; `resize` est ignoré ; `close` tue le processus.
-2. `transcript.ts` : journal borné en octets (256 Mo par défaut, réglable pour les tests). Au-delà, les plus anciennes lignes tombent et l'historique le signale (`truncated: true`), pour que la vue l'affiche au lieu de prétendre au fil complet. Les sorties d'outils volumineuses sont la principale source : la limite est large pour couvrir une longue session.
+2. `transcript.ts` : journal borné en octets (32 Mo par défaut, réglable pour les tests : l'hôte garde celui de chaque session, en UTF-16). Les 64 premières lignes (la poignée de main, dont l'id de fil de Codex et l'init de Claude) ne tombent jamais ; au-delà de la borne, les plus anciennes lignes suivantes tombent et l'historique le signale (`truncated: true`), pour que la vue l'affiche au lieu de prétendre au fil complet. Les sorties d'outils volumineuses sont la principale source : la limite est large pour couvrir une longue session.
 3. `server.ts` : `attach` d'une session `pipe` répond `history` au lieu de `snapshot`, avec la même garantie d'ordre (les lignes en direct attendent derrière).
 
 ### `3)` Adapter et port

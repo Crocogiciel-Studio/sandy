@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import type { PtyEvent, PtyRequest } from '../contracts/pty-messages';
 import { createPtyHost } from './host';
+import { PINNED_ENTRIES } from './transcript';
 
 function startHost(transcriptBytes?: number) {
   const events: PtyEvent[] = [];
@@ -142,16 +143,18 @@ describe('pty-host', () => {
       expect(host.lines('a')).toEqual(['x'.repeat(200000)]);
     });
 
-    it('drops the oldest lines past its byte bound and says so', async () => {
-      const host = startHost(25);
-      host.openPipe('a', 'for (let i = 0; i < 10; i++) console.log("line-" + i); setInterval(() => undefined, 1000)');
-      await host.waitFor(() => (host.lines('a').length === 10 ? true : undefined));
+    it('drops the oldest lines after the pinned head past its byte bound and says so', async () => {
+      const count = PINNED_ENTRIES + 6;
+      // 3 bytes per line: the head, then the 3 most recent lines.
+      const host = startHost(PINNED_ENTRIES * 3 + 9);
+      host.openPipe('a', `for (let i = 0; i < ${count}; i++) console.log("l" + String(i).padStart(2, "0")); setInterval(() => undefined, 1000)`);
+      await host.waitFor(() => (host.lines('a').length === count ? true : undefined));
 
-      // 6 bytes per line: the 4 most recent fit in 25.
+      const line = (index: number) => ({ stream: 'out', line: `l${String(index).padStart(2, '0')}` });
       expect(await host.handle.replay('a')).toEqual({
         kind: 'pipe',
         truncated: true,
-        entries: ['line-6', 'line-7', 'line-8', 'line-9'].map((line) => ({ stream: 'out', line })),
+        entries: [...Array.from({ length: PINNED_ENTRIES }, (_, index) => line(index)), line(count - 3), line(count - 2), line(count - 1)],
       });
       host.send({ type: 'write', id: 'a', data: 'still alive' });
       expect(host.handle.count()).toBe(1);

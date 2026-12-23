@@ -9,6 +9,7 @@ import { createLineDecoder, encodeMessage } from '../../../contracts/framing';
 import type { HostMessage } from '../../../contracts/pty-messages';
 import { hostPaths } from '../../../pty-host/paths';
 import { startHostServer, type HostServer } from '../../../pty-host/server';
+import { PINNED_ENTRIES } from '../../../pty-host/transcript';
 
 const dirs: string[] = [];
 const servers: HostServer[] = [];
@@ -239,18 +240,21 @@ describe('pty-host server', () => {
       const dir = mkdtempSync(join(tmpdir(), 'sh-'));
       dirs.push(dir);
       const paths = hostPaths(dir);
-      const server = await startHostServer({ paths, transcriptBytes: 12, onClosed: () => undefined });
+      // 1 byte per pinned line, then room for 2 of the 6-byte lines.
+      const server = await startHostServer({ paths, transcriptBytes: PINNED_ENTRIES + 12, onClosed: () => undefined });
       if (!server) throw new Error('server did not start');
       servers.push(server);
       const { connection, messages } = await client(paths);
-      connection.send(pipe('a', 'console.log("aaaaaa"); console.log("bbbbbb"); console.log("cccccc"); setInterval(() => undefined, 1000)'));
+      const script = `for (let i = 0; i < ${PINNED_ENTRIES}; i++) console.log("h"); console.log("aaaaaa"); console.log("bbbbbb"); console.log("cccccc"); setInterval(() => undefined, 1000)`;
+      connection.send(pipe('a', script));
       await waitFor(() => messages.find((m) => m.type === 'line' && m.line === 'cccccc'));
 
       connection.send({ type: 'attach', id: 'a' });
 
+      const head = Array.from({ length: PINNED_ENTRIES }, () => ({ stream: 'out', line: 'h' }));
       expect(await waitFor(() => messages.find((m) => m.type === 'history'))).toMatchObject({
         truncated: true,
-        entries: [{ stream: 'out', line: 'bbbbbb' }, { stream: 'out', line: 'cccccc' }],
+        entries: [...head, { stream: 'out', line: 'bbbbbb' }, { stream: 'out', line: 'cccccc' }],
       });
     });
 
