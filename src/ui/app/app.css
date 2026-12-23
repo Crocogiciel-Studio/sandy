@@ -345,7 +345,8 @@ h2 {
   gap: 8px;
 }
 
-.blocked-actions .keep {
+.blocked-actions .keep,
+.feed-request button.keep {
   background: var(--text);
   color: var(--bg);
 }
@@ -983,6 +984,10 @@ h2 {
 .feed-request button:disabled {
   border-color: var(--line);
   color: var(--text-muted);
+}
+
+.feed-request .blocked-silence {
+  margin-top: 0;
 }
 
 .feed-request .error {

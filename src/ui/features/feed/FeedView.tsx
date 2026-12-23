@@ -1,6 +1,9 @@
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { SessionHeader } from '../sessions/SessionHeader';
 import type { SessionState } from '../sessions/session-state';
+import { useAgentRetry } from '../terminal/use-agent-retry';
+import { useBlockedHosts } from '../terminal/use-blocked-hosts';
+import { BlockedHostCard } from './BlockedHostCard';
 import { Composer } from './Composer';
 import { FeedItem } from './FeedItem';
 import { openRequestsOf } from './feed-state';
@@ -28,11 +31,14 @@ export function FeedView({ session, visible, ended, title, provisional, projectP
   const thread = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const requests = ended ? [] : openRequestsOf(feed);
+  // Sent as a user message: a working agent queues it, an idle one starts a turn.
+  const sendMessage = useCallback((text: string): void => void window.sandy.feed.send(session.id, { type: 'message', text }).catch(() => undefined), [session]);
+  const blocked = useBlockedHosts(session.id, visible && !ended, useAgentRetry(state, sendMessage));
 
   useLayoutEffect(() => {
     const element = thread.current;
     if (element && visible && atBottom.current) element.scrollTop = element.scrollHeight;
-  }, [feed, visible, requests.length]);
+  }, [feed, visible, requests.length, blocked.length]);
 
   return (
     <div ref={frame} className="feed" data-state={ended ? 'ended' : 'running'} hidden={!visible}>
@@ -53,6 +59,9 @@ export function FeedView({ session, visible, ended, title, provisional, projectP
       </div>
       {requests.map((request) => (
         <RequestCard key={request.requestId} sessionId={session.id} request={request} />
+      ))}
+      {blocked.map((one) => (
+        <BlockedHostCard key={one.host} blocked={one} />
       ))}
       <Composer sessionId={session.id} ended={ended} dropTarget={frame} />
     </div>
