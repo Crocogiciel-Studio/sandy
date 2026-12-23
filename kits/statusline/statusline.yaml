@@ -1,0 +1,27 @@
+# syntax=docker/sandbox-kit:3
+# Claude Code status line: branch, model, context, usage of the 5-hour session and of the week, cost.
+schemaVersion: "3"
+kind: mixin
+version: "1.0.0"
+displayName: Claude status line (sandy)
+description: Claude Code status line with the session (5 h) and weekly usage and their reset times.
+
+# `claude` also orders the hooks: its kit writes settings.json, then this one adds to it.
+requires: ["claude", "jq", "curl", "flock"]
+
+capabilities:
+  # The script lives in /opt: the agent's home may be a mounted volume.
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: |
+            set -e
+            settings="$HOME/.claude/settings.json"
+            mkdir -p "$HOME/.claude"
+            [ -s "$settings" ] || echo '{}' > "$settings"
+            tmp="$(mktemp)"
+            jq '.statusLine = {type: "command", command: "SHOW_WEEKLY=1 bash /opt/claude-statusline/statusline.sh"}' "$settings" > "$tmp"
+            cat "$tmp" > "$settings"
+            rm "$tmp"
+          user: agent
+          description: Declare the status line in the Claude settings

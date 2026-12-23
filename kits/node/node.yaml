@@ -1,0 +1,22 @@
+# syntax=docker/sandbox-kit:3
+# Node.js, npm and pnpm. The published `claude` kit (sbx >= 0.51) ships none of them, and both the
+# Playwright CLI and the hooks of the AIDD plugins run on node.
+schemaVersion: "3"
+kind: mixin
+version: "1.0.0"
+displayName: Node.js (sandy)
+description: Node.js, npm and pnpm for the agent and for the kits that run on them.
+
+args:
+  version:
+    default: "24"
+    pattern: '^[0-9]+$'
+    description: Node.js major to install
+    buildArg: NODE_MAJOR
+  pnpmVersion:
+    default: "10"
+    pattern: '^[0-9]+$'
+    description: pnpm major to install
+    buildArg: PNPM_MAJOR
+
+provides: ["node@${{ kit.args.version }}"]

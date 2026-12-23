@@ -28,7 +28,7 @@ describe('SbxSandboxProvider', () => {
 
   it('hands Claude its state-reporting hooks after --', () => {
     const { args } = provider.sessionCommand({ agent: 'claude', projectPath: '/p', name: 'claude-p-1a2b3c' });
-    expect(args.slice(0, 6)).toEqual(['run', 'claude', '/p', '--name', 'claude-p-1a2b3c', '--kit']);
+    expect(args.slice(0, 5)).toEqual(['run', 'claude', '/p', '--name', 'claude-p-1a2b3c']);
     const separator = args.indexOf('--');
     expect(args[separator + 1]).toBe('--settings');
     expect(Object.keys(JSON.parse(args[separator + 2]!).hooks)).toEqual(['UserPromptSubmit', 'PostToolUse', 'Notification', 'Stop']);
@@ -39,13 +39,6 @@ describe('SbxSandboxProvider', () => {
     const { args } = kitted.sessionCommand({ agent: 'claude', projectPath: '/p', name: 'n' });
     expect(args.slice(0, 9)).toEqual(['run', 'claude', '/p', '--name', 'n', '--kit', 'kit-a', '--kit', '/local/kit-b']);
     expect(args[9]).toBe('--');
-  });
-
-  it('applies the bundled kits after the Claude kits', () => {
-    const kitted = new SbxSandboxProvider(async () => '', ['kit-a'], ['/app/kits/playwright']);
-    const { args } = kitted.sessionCommand({ agent: 'claude', projectPath: '/p', name: 'n' });
-    expect(args.slice(5, 9)).toEqual(['--kit', 'kit-a', '--kit', '/app/kits/playwright']);
-    expect(kitted.sessionCommand({ agent: 'codex', projectPath: '/p', name: 'n' }).args).not.toContain('--kit');
   });
 
   it('applies no kit to other agents', () => {
@@ -166,7 +159,6 @@ describe('SbxSandboxProvider', () => {
           throw new Error('sbx ls failed: try: sbx login');
         },
         [],
-        [],
         (report) => reports.push(report),
       );
 
@@ -178,7 +170,7 @@ describe('SbxSandboxProvider', () => {
 
     it('does not trace a signed-in answer', async () => {
       const reports: string[] = [];
-      const provider = new SbxSandboxProvider(async () => '{"checks":[{"name":"Authentication","status":"pass"}]}', [], [], (report) => reports.push(report));
+      const provider = new SbxSandboxProvider(async () => '{"checks":[{"name":"Authentication","status":"pass"}]}', [], (report) => reports.push(report));
 
       expect(await provider.checkSignIn()).toBe('signed-in');
       expect(reports).toEqual([]);

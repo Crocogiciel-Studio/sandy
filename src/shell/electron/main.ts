@@ -77,6 +77,9 @@ function traceSignedOut(report: string): void {
   appendFile(join(app.getPath('userData'), 'signed-out-trace.log'), entry, () => undefined);
 }
 
+// Directories of `kits/`. `node` serves `aidd` and `playwright`, which require it.
+const CLAUDE_KITS = ['node', 'aidd', 'statusline', 'playwright', 'network'];
+
 async function start(): Promise<void> {
   // Packaged builds get their icon from electron-builder; in dev the dock would show Electron's.
   if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), 'build/icon.png'));
@@ -90,7 +93,7 @@ async function start(): Promise<void> {
   registerTerminalIpc(terminal);
   // Kits shipped with the app (electron-builder `extraResources`); sbx builds them from source on sandbox creation.
   const bundledKit = (name: string): string => join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'kits', name);
-  const sandbox = new SbxSandboxProvider(undefined, undefined, [bundledKit('playwright'), bundledKit('network')], traceSignedOut);
+  const sandbox = new SbxSandboxProvider(undefined, CLAUDE_KITS.map(bundledKit), traceSignedOut);
   const preferences = registerPreferencesIpc(new JsonFilePreferencesStore(join(app.getPath('userData'), 'preferences.json')));
   registerSbxIpc({ sandbox, terminal });
   registerSessionIpc({ sandbox, terminal, preferences });
