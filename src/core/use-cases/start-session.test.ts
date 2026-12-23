@@ -25,9 +25,10 @@ function fakeTerminal(open: (options: TerminalOptions) => Promise<string>): Term
     resize: () => {},
     close: () => {},
     onData: () => () => {},
+    onLine: () => () => {},
     onExit: () => () => {},
     list: async () => [],
-    attach: async () => ({ cols: 80, rows: 24, data: '' }),
+    attach: async () => ({ kind: 'screen', cols: 80, rows: 24, data: '' }),
   };
 }
 

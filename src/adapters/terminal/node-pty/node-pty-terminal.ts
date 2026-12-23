@@ -1,18 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { PROTOCOL_VERSION, type HostMessage, type PtyRequest, type SessionInfo } from '../../../contracts/pty-messages';
+import { PROTOCOL_VERSION, type HostMessage, type PtyRequest, type SessionInfo, type TranscriptEntry } from '../../../contracts/pty-messages';
 import {
   CommandNotFoundError,
   type LiveTerminal,
+  type TerminalAttachment,
   type TerminalOptions,
   type TerminalProvider,
-  type TerminalScreen,
 } from '../../../core/ports/terminal-provider';
 import type { HostPaths } from '../../../pty-host/paths';
 import { openConnection, type HostConnection } from './host-client';
 import { connectToHost } from './host-launcher';
 
 type Pending = { resolve: (id: string) => void; reject: (error: Error) => void; command: string };
-type Attaching = { resolve: (screen: TerminalScreen) => void; reject: (error: Error) => void };
+// `entries`: the history parts received so far.
+type Attaching = { resolve: (attachment: TerminalAttachment) => void; reject: (error: Error) => void; entries: TranscriptEntry[] };
 
 // TerminalProvider backed by the detached pty-host, so a native crash never takes the app down
 // and sessions can outlive the app.
@@ -25,11 +26,12 @@ export class NodePtyTerminal implements TerminalProvider {
   private readonly attaching = new Map<string, Attaching>();
   private readonly listing: Array<(sessions: SessionInfo[]) => void> = [];
   private readonly running = new Set<string>();
-  // Sessions whose output the app may forward: opened here, or attached (their screen already sent).
-  // Output of a listed session before its attach is in its screen: forwarding it too would draw it twice.
+  // Sessions whose output the app may forward: opened here, or attached (their screen or history already sent).
+  // Output of a listed session before its attach is in its screen or history: forwarding it too would draw it twice.
   private readonly bound = new Set<string>();
-  private readonly attaches = new Map<string, Promise<TerminalScreen>>();
+  private readonly attaches = new Map<string, Promise<TerminalAttachment>>();
   private readonly dataListeners = new Set<(id: string, data: string) => void>();
+  private readonly lineListeners = new Set<(id: string, stream: 'out' | 'err', line: string) => void>();
   private readonly exitListeners = new Set<(id: string, exitCode: number) => void>();
 
   constructor(
@@ -37,13 +39,13 @@ export class NodePtyTerminal implements TerminalProvider {
     private readonly paths: HostPaths,
   ) {}
 
-  open({ command, args, cwd, cols, rows, meta }: TerminalOptions): Promise<string> {
+  open({ kind, command, args, cwd, cols, rows, meta }: TerminalOptions): Promise<string> {
     const id = randomUUID();
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject, command });
       const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
       this.start().then(
-        (connection) => connection.send({ type: 'open', id, command, args: [...args], cwd, cols, rows, env, meta: { ...meta } }),
+        (connection) => connection.send({ type: 'open', id, kind, command, args: [...args], cwd, cols, rows, env, meta: { ...meta } }),
         (error: unknown) => {
           this.pending.delete(id);
           reject(error instanceof Error ? error : new Error(String(error)));
@@ -76,15 +78,15 @@ export class NodePtyTerminal implements TerminalProvider {
     return sessions;
   }
 
-  async attach(id: string): Promise<TerminalScreen> {
+  async attach(id: string): Promise<TerminalAttachment> {
     const connection = await this.reuse();
     if (!connection) throw new Error('The terminal host is not running.');
     // One attach at a time per session: a second would replace the first one's queue on the host.
     const running = this.attaches.get(id);
     if (running) return running;
     this.bound.delete(id);
-    const attach = new Promise<TerminalScreen>((resolve, reject) => {
-      this.attaching.set(id, { resolve, reject });
+    const attach = new Promise<TerminalAttachment>((resolve, reject) => {
+      this.attaching.set(id, { resolve, reject, entries: [] });
       connection.send({ type: 'attach', id });
     }).finally(() => this.attaches.delete(id));
     this.attaches.set(id, attach);
@@ -141,6 +143,11 @@ export class NodePtyTerminal implements TerminalProvider {
   onData(listener: (id: string, data: string) => void): () => void {
     this.dataListeners.add(listener);
     return () => this.dataListeners.delete(listener);
+  }
+
+  onLine(listener: (id: string, stream: 'out' | 'err', line: string) => void): () => void {
+    this.lineListeners.add(listener);
+    return () => this.lineListeners.delete(listener);
   }
 
   onExit(listener: (id: string, exitCode: number) => void): () => void {
@@ -216,6 +223,10 @@ export class NodePtyTerminal implements TerminalProvider {
         if (!this.bound.has(event.id)) return;
         this.dataListeners.forEach((listener) => listener(event.id, event.data));
         return;
+      case 'line':
+        if (!this.bound.has(event.id)) return;
+        this.lineListeners.forEach((listener) => listener(event.id, event.stream, event.line));
+        return;
       case 'exit':
         this.running.delete(event.id);
         this.bound.delete(event.id);
@@ -228,7 +239,17 @@ export class NodePtyTerminal implements TerminalProvider {
         const attaching = this.attaching.get(event.id);
         this.attaching.delete(event.id);
         this.bound.add(event.id);
-        attaching?.resolve({ cols: event.cols, rows: event.rows, data: event.data });
+        attaching?.resolve({ kind: 'screen', cols: event.cols, rows: event.rows, data: event.data });
+        return;
+      }
+      case 'history': {
+        const attaching = this.attaching.get(event.id);
+        // A loop, not a spread: a part can hold more entries than a call takes arguments.
+        for (const entry of event.entries) attaching?.entries.push(entry);
+        if (event.more) return;
+        this.attaching.delete(event.id);
+        this.bound.add(event.id);
+        attaching?.resolve({ kind: 'history', entries: attaching.entries, truncated: event.truncated });
         return;
       }
       case 'attach-failed': {

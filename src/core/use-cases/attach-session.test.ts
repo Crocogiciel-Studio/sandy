@@ -27,9 +27,10 @@ function setup(sandboxes: SandboxInfo[]) {
     resize: () => {},
     close: () => {},
     onData: () => () => {},
+    onLine: () => () => {},
     onExit: () => () => {},
     list: async () => [],
-    attach: async () => ({ cols: 80, rows: 24, data: '' }),
+    attach: async () => ({ kind: 'screen', cols: 80, rows: 24, data: '' }),
   };
   return { deps: { sandbox, terminal }, opened };
 }
