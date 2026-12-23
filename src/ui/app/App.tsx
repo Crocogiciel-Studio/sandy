@@ -5,7 +5,7 @@ import { LaunchSession, type LaunchRequest } from '../features/sessions/LaunchSe
 import { ProjectPage } from '../features/sessions/ProjectPage';
 import { buildProjects, projectViewId } from '../features/sessions/projects';
 import { parseTitle } from '../features/terminal/session-title';
-import { STATE_TEXT, displayName, isProvisional, sessionState, type OpenSession } from '../features/sessions/session-state';
+import { STATE_TEXT, displayName, isProvisional, sessionState, type OpenSession, type SessionHandle } from '../features/sessions/session-state';
 import { Sidebar } from '../features/sessions/Sidebar';
 import { useSandboxes } from '../features/sessions/use-sandboxes';
 import { SettingsPage } from '../features/settings/SettingsPage';
@@ -15,9 +15,38 @@ import { useSbxStatus } from '../features/onboarding/use-sbx-status';
 import { useSignIn } from '../features/onboarding/use-sign-in';
 import { noticeFor } from '../features/terminal/notify-transition';
 import { openTerminal, Terminal, type StartedTerminal } from '../features/terminal/Terminal';
+import type { Activity } from '../features/terminal/session-activity';
+import { FeedView } from '../features/feed/FeedView';
+import { openFeed, type StartedFeed } from '../features/feed/open-feed';
 
 const NEW = 'new';
 const SETTINGS = 'settings';
+// A formatted session has no screen; the host still takes a size.
+const FEED_COLS = 80;
+const FEED_ROWS = 24;
+
+interface SessionEvents {
+  onExit: (id: string, exitCode: number) => void;
+  onActivity: (id: string, activity: Activity) => void;
+  onTitle: (id: string, title: string) => void;
+}
+
+const connectTerminal =
+  (start: (cols: number, rows: number) => Promise<StartedTerminal>) =>
+  async ({ onExit, onActivity, onTitle }: SessionEvents) => {
+    const result = await openTerminal(start, onExit, onActivity, onTitle);
+    return result.ok ? { ok: true as const, handle: { view: 'terminal' as const, session: result.session } } : result;
+  };
+
+// The feed's activity drives the same state as a terminal's hooks: dot, sidebar and notifications.
+const connectFeed =
+  (start: () => Promise<StartedFeed>) =>
+  async ({ onExit, onActivity }: SessionEvents) => {
+    const result = await openFeed(start, onExit, onActivity);
+    if (!result.ok) return result;
+    const { feed, exitCode } = result.session.snapshot();
+    return { ok: true as const, handle: { view: 'formatted' as const, session: result.session }, activity: feed.activity, exitCode };
+  };
 
 // Nothing else works without a usable, signed-in sbx: a setup screen stands in until it is.
 export function App() {
@@ -64,58 +93,71 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
   async function open(
     agent: string,
     projectPath: string,
-    start: (cols: number, rows: number) => Promise<StartedTerminal>,
+    connect: (events: SessionEvents) => Promise<{ ok: true; handle: SessionHandle; activity?: Activity; exitCode?: number } | { ok: false; message: string }>,
     // The restored sessions leave the choice of the active one to the caller.
     activate = true,
   ): Promise<string | undefined> {
     setError(undefined);
-    const result = await openTerminal(start, (id, exitCode) => {
-      notifyChange(id, { exitCode });
-      setRunning((all) => all.map((one) => (one.session.id === id ? { ...one, exitCode } : one)));
-      void refresh(true);
-    },
-    (id, activity) => {
-      notifyChange(id, { activity });
-      setRunning((all) => all.map((one) => (one.session.id === id ? { ...one, activity } : one)));
-    },
-    (id, raw) => {
-      const title = parseTitle(raw, agent);
-      if (title) setRunning((all) => all.map((one) => (one.session.id === id ? { ...one, title } : one)));
-    },
-    );
+    const result = await connect({
+      onExit: (id, exitCode) => {
+        notifyChange(id, { exitCode });
+        setRunning((all) => all.map((one) => (one.session.id === id ? { ...one, exitCode } : one)));
+        void refresh(true);
+      },
+      onActivity: (id, activity) => {
+        notifyChange(id, { activity });
+        setRunning((all) => all.map((one) => (one.session.id === id ? { ...one, activity } : one)));
+      },
+      onTitle: (id, raw) => {
+        const title = parseTitle(raw, agent);
+        if (title) setRunning((all) => all.map((one) => (one.session.id === id ? { ...one, title } : one)));
+      },
+    });
     if (!result.ok) {
       setError(result.message);
       return undefined;
     }
+    const { handle, activity, exitCode } = result;
     // Two sessions of the same agent on the same project must stay tellable apart.
     setRunning((all) => {
       const base = agent;
       const same = all.filter((one) => one.projectPath === projectPath && (one.label === base || one.label.startsWith(`${base} (`))).length;
-      return [...all, { label: same ? `${base} (${same + 1})` : base, projectPath, session: result.session }];
+      return [...all, { label: same ? `${base} (${same + 1})` : base, projectPath, activity, exitCode, ...handle }];
     });
     setLaunchPath(undefined);
-    if (activate) setActive(result.session.id);
+    if (activate) setActive(handle.session.id);
     void refresh(true);
-    return result.session.id;
+    return handle.session.id;
   }
 
-  // Sessions kept running by the terminal host while sandy was closed come back with their screen.
+  // Sessions kept running by the terminal host while sandy was closed come back with their screen or feed.
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current) return;
     restored.current = true;
     void (async () => {
       const ids: string[] = [];
-      for (const { id, agent, projectPath } of await window.sandy.session.listLive()) {
-        const opened = await open(
-          agent,
-          projectPath,
-          async () => {
-            const screen = await window.sandy.terminal.attach(id);
-            return screen.ok ? { ok: true, id, screen } : screen;
-          },
-          false,
-        );
+      for (const { id, agent, projectPath, view } of await window.sandy.session.listLive()) {
+        const opened =
+          view === 'formatted'
+            ? await open(
+                agent,
+                projectPath,
+                connectFeed(async () => {
+                  const history = await window.sandy.feed.attach(id);
+                  return history.ok ? { ok: true, id, history } : history;
+                }),
+                false,
+              )
+            : await open(
+                agent,
+                projectPath,
+                connectTerminal(async () => {
+                  const screen = await window.sandy.terminal.attach(id);
+                  return screen.ok ? { ok: true, id, screen } : screen;
+                }),
+                false,
+              );
         if (opened) ids.push(opened);
       }
       const [first] = ids;
@@ -124,12 +166,27 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
     // Once, at startup: `open` is recreated on every render.
   }, []);
 
-  const launch = async ({ agent, projectPath }: LaunchRequest): Promise<void> => {
-    await open(agent, projectPath, (cols, rows) => window.sandy.session.start({ agent, projectPath, cols, rows }));
+  const launch = async ({ agent, projectPath, view }: LaunchRequest): Promise<void> => {
+    const { session } = window.sandy;
+    await open(
+      agent,
+      projectPath,
+      view === 'formatted'
+        ? connectFeed(() => session.start({ agent, projectPath, cols: FEED_COLS, rows: FEED_ROWS, view }))
+        : connectTerminal((cols, rows) => session.start({ agent, projectPath, cols, rows })),
+    );
   };
 
+  // Re-attaching follows the default view, when the agent has a formatted one.
   const attach = async ({ name, agent, workspaces }: SandboxSummary): Promise<void> => {
-    await open(agent, workspaces[0] ?? name, (cols, rows) => window.sandy.session.attach({ name, cols, rows }));
+    const { session, preferences } = window.sandy;
+    const [saved, formatted] = await Promise.all([preferences.get(), session.formattedAgents()]).catch(() => [undefined, [] as string[]] as const);
+    const projectPath = workspaces[0] ?? name;
+    if (saved?.defaultView === 'formatted' && formatted.includes(agent)) {
+      await open(agent, projectPath, connectFeed(() => session.attach({ name, cols: FEED_COLS, rows: FEED_ROWS, view: 'formatted' })));
+    } else {
+      await open(agent, projectPath, connectTerminal((cols, rows) => session.attach({ name, cols, rows })));
+    }
   };
 
   function close(one: OpenSession): void {
@@ -164,19 +221,18 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
     <div className="app">
       <Sidebar signedIn={signedIn} projects={projects} error={sandboxes.error} active={active} newSessionId={NEW} settingsId={SETTINGS} onSelect={select} onClose={close} onNewSandbox={newSandboxOn} onAttach={(sandbox) => void sandboxes.whileBusy(sandbox, () => attach(sandbox))} busy={sandboxes.busy} />
       <main className="main">
-        {running.map((one) => (
-          <Terminal
-            key={one.session.id}
-            session={one.session}
-            visible={active === one.session.id}
-            ended={one.exitCode !== undefined}
-            title={displayName(one)}
-            provisional={isProvisional(one)}
-            projectPath={one.projectPath}
-            state={sessionState(one)}
-            stateText={STATE_TEXT[sessionState(one)](one)}
-          />
-        ))}
+        {running.map((one) => {
+          const props = {
+            visible: active === one.session.id,
+            ended: one.exitCode !== undefined,
+            title: displayName(one),
+            provisional: isProvisional(one),
+            projectPath: one.projectPath,
+            state: sessionState(one),
+            stateText: STATE_TEXT[sessionState(one)](one),
+          };
+          return one.view === 'terminal' ? <Terminal key={one.session.id} session={one.session} {...props} /> : <FeedView key={one.session.id} session={one.session} {...props} />;
+        })}
         {page && (
           <ProjectPage
             project={page}

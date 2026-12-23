@@ -1,15 +1,20 @@
+import type { FeedSession } from '../feed/open-feed';
 import type { TerminalSession } from '../terminal/Terminal';
 import type { Activity } from '../terminal/session-activity';
 
-export interface OpenSession {
+// What a session is shown in: its terminal, or its formatted feed.
+export type SessionHandle = { view: 'terminal'; session: TerminalSession } | { view: 'formatted'; session: FeedSession };
+
+export type OpenSession = SessionInfo & SessionHandle;
+
+interface SessionInfo {
   // Agent name, kept until the agent publishes a title.
   label: string;
   // Name the agent gave the session through its terminal title.
   title?: string;
   projectPath: string;
-  session: TerminalSession;
   exitCode?: number;
-  // Only agents with hooks report one; the others stay `undefined`.
+  // Agents with hooks or a formatted feed report one; the others stay `undefined`.
   activity?: Activity;
 }
 
