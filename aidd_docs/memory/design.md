@@ -27,6 +27,8 @@
 
 - Terminal : xterm.js avec l'addon WebGL, et repli sur le renderer DOM si le contexte WebGL est perdu. Son thème est dérivé des tokens et suit le thème du système.
 
+- Vue formatée (`ui/features/feed`) : le fil de l'agent à la place du terminal. Réponses en markdown (`react-markdown` + `remark-gfm`), une ligne par outil avec son résultat repliable, diff par fichier modifié (`diff`), compositeur en bas (fichiers glissés et images collées deviennent des chemins de la sandbox). Les demandes ouvertes (permission, question) sont épinglées entre le fil et le compositeur, avec leurs boutons ; une fois tranchées, elles restent dans le fil avec leur issue.
+- Domaine bloqué dans la vue formatée : une carte parmi les demandes épinglées, pas de bannière, mêmes actions et cases. Le message de relance part comme un message de l'utilisateur.
 - Bannière de domaine bloqué : sous l'en-tête du terminal, non modale, bordure `--attention`, une ligne par hôte bloqué. « Keep blocked » est l'action mise en avant, avec la case « Don't warn me again for this sandbox » (silence la bannière pour cet hôte exact dans cette sandbox, sans rien autoriser) ; « Allow … permanently » crée une règle limitée à la sandbox (hôte exact, port compris), jamais globale. La case « Once allowed, tell the agent to retry » (cochée par défaut) fait écrire à sandy un message `[sandy] …` dans la session après l'autorisation, retenu tant que l'agent demande une permission. Elle ne prend pas le focus : l'utilisateur peut être en train de taper à l'agent.
 
 ## Layout
@@ -36,5 +38,6 @@
 - Le terminal occupe la zone principale ; son filet est la frontière de sandbox (`--isolated` en cours, `--line` terminée).
 - Actions (fermer, arrêter, supprimer) visibles au survol ou au focus clavier seulement. Pas de cartes ni de dégradés.
 - Styles en classes dans `app.css`, pas d'inline. Vocabulaire de l'utilisateur, pas celui de `sbx`.
-- Réglages : lien « Settings » en bas de la sidebar, page dans la zone principale (notifications desktop, domaines ignorés par sandbox avec « Warn again »).
+- La vue (Terminal ou Formatted) se choisit au lancement et ne change plus ; Formatted n'est proposé que pour les agents qui ont un protocole (Claude, Codex).
+- Réglages : lien « Settings » en bas de la sidebar, page dans la zone principale (notifications desktop, vue par défaut, domaines ignorés par sandbox avec « Warn again »).
 - À venir : palette `⌘K`.

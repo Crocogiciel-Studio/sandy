@@ -30,11 +30,14 @@ flowchart LR
 - **Electron plutôt que Tauri ou Wails** : CDP natif pour l'inspecteur v2, Linux fiable, tout en TS. La RAM (plancher Chromium) est acceptée parce que marginale face aux microVMs `sbx`. Objectif : une RAM maîtrisée (un seul renderer, aperçu chargé à la demande).
 - **Réutiliser avant de construire** : avant chaque fonctionnalité, chercher une brique open source maintenue à intégrer.
 - **Sécurité Electron** : `contextIsolation`, `sandbox`, pas de `nodeIntegration`. Le renderer ne voit que l'API exposée par le preload.
-- **Les sessions survivent à l'app.** Le `pty-host` est le binaire Electron lancé en Node (`ELECTRON_RUN_AS_NODE`, `detached`), joint par socket Unix (tube nommé sous Windows) avec un jeton et une version de protocole. Il garde l'écran de chaque session (`@xterm/headless` + `addon-serialize`) pour le rejouer à la reconnexion, et s'arrête seul sans session ni client (30 s) ou sur `shutdown`.
+- **Vue formatée : l'agent parle son protocole structuré, pas un écran.** `sbx run -d` crée ou redémarre la sandbox (kits compris), puis `sbx exec -i -w <projet> <sandbox> <agent> …` tourne en tubes, sans PTY (un PTY tronque les lignes longues et fait l'écho de l'entrée). Le port `AgentProtocol` ouvre un codec à état par session : Claude en `stream-json` avec `--permission-prompt-tool stdio`, Codex en `app-server`. Pas d'Agent SDK.
+- **Le décodage se fait dans le process principal** (`ipc/feed.ts`) : l'UI reçoit des `FeedEvent` typés et répond par `feed:send`, validé par `parseReply`. L'IPC terminal refuse les sessions à tubes.
+- **Les sessions survivent à l'app.** Le `pty-host` est le binaire Electron lancé en Node (`ELECTRON_RUN_AS_NODE`, `detached`), joint par socket Unix (tube nommé sous Windows) avec un jeton et une version de protocole. Il garde l'écran de chaque session (`@xterm/headless` + `addon-serialize`) pour le rejouer à la reconnexion, et s'arrête seul sans session ni client (30 s) ou sur `shutdown`. Une session à tubes n'a pas d'écran : l'hôte journalise chaque ligne écrite et lue, bornée en octets (les plus anciennes tombent, `truncated`), sans comprendre le protocole.
 
 ## Gotchas
 
 - Le `pty-host` est un processus long : un changement de forme d'un message exige de monter `PROTOCOL_VERSION` (`hello` et `shutdown` ne changent jamais, pour qu'une version puisse en arrêter une autre). Un hôte d'une autre version n'est jamais piloté, seulement arrêté sur demande.
+- Rattacher une session à tubes rejoue tout son journal, entrées comprises, dans un codec neuf : c'est ainsi qu'on sait quelles demandes restent ouvertes. Un codec ne doit dépendre que des lignes qu'il a vues.
 - Son environnement vient du client à chaque `open` (PATH compris), pas du sien : il a été lancé il y a peut-être des jours.
 - `sbx` n'exige plus Docker Desktop : l'onboarding détecte `sbx`, pas Docker Desktop.
 - Aucune commande sandbox ne marche sans `sbx login` : la connexion Docker fait partie de l'onboarding.
@@ -43,4 +46,6 @@ flowchart LR
 - Un hook de kit v3 ne voit que les variables listées dans son `env`. `agent-context` se déclare en `@1` et `@2`, tous deux optionnels, comme le kit `claude`.
 - `create` et `cp` n'ont pas de `--json` : sandy fixe toujours `--name`, se fie au code de sortie, puis relit `sbx ls --json`. Pas de flux d'événements : les 403 se détectent en interrogeant `sbx policy log --json`. Détail : `aidd_docs/backlog/spikes/sbx-cli-drivability.md`.
 - Le workspace du projet est monté dans la sandbox au même chemin absolu : seuls les fichiers hors projet ont besoin de `sbx cp`.
+- `app-server` de Codex est expérimental, sans version de protocole négociée, et le codec n'a pas été vérifié contre un vrai Codex connecté (`aidd_docs/backlog/spikes/codex-structured-protocol.md`).
+- Les demandes de permission n'arrivent que si l'agent en émet : un mode de permission permissif réglé dans la sandbox (Claude) ou une politique d'approbation `never` (Codex) les supprime sans erreur. Non vérifié sur une vraie sandbox.
 - Des éditeurs et apps se branchent sur une sandbox en SSH (`sbx setup ssh`) : c'est l'alternative de référence face à sandy (voir `aidd_docs/product/sandy.md`).
