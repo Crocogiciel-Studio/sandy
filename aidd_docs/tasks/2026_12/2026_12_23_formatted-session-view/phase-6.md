@@ -1,5 +1,5 @@
 ---
-status: pending
+status: done
 ---
 
 # Instruction: Codex : spike puis codec
@@ -22,7 +22,7 @@ status: pending
     │   │       └── codex-app-server.test.ts ✅
     └── shell/
         └── electron/
-            └── main.ts ✏️
+            └── main.ts ✅
 ```
 
 ## Test Scope
