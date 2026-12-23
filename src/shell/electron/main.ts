@@ -14,6 +14,7 @@ import { registerPreferencesIpc } from './ipc/preferences';
 import { JsonFilePreferencesStore } from '../../adapters/preferences/json-file-preferences-store';
 import { createTray } from './tray';
 import { claudeStream } from '../../adapters/agent-protocol/claude/claude-stream';
+import { codexAppServer } from '../../adapters/agent-protocol/codex/codex-app-server';
 import { registerFeedIpc } from './ipc/feed';
 
 
@@ -93,7 +94,7 @@ async function start(): Promise<void> {
   if (host === 'foreign' && !(await replaceForeignHost(terminal))) return app.quit();
   const live = host === 'compatible' ? await terminal.list() : [];
   // Agents with a formatted view.
-  const protocols = [claudeStream];
+  const protocols = [claudeStream, codexAppServer(app.getVersion())];
   const feed = registerFeedIpc({ terminal, protocols, live });
   registerTerminalIpc(terminal, feed.isPipe);
   // Kits shipped with the app (electron-builder `extraResources`); sbx builds them from source on sandbox creation.
