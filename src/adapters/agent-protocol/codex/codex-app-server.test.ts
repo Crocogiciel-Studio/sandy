@@ -1,9 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_FEED, reduceFeed, type FeedEvent } from '../../../core/domain/feed';
+import type { FeedEvent } from '../../../core/domain/feed';
 import type { TranscriptEntry } from '../../../core/ports/terminal-provider';
 import { codexAppServer, hunks, MAX_RESULT_CHARS } from './codex-app-server';
+
+// Requests raised by the events and not resolved by them.
+const unresolved = (events: readonly FeedEvent[]): string[] => {
+  const resolved = new Set(events.flatMap((event) => (event.type === 'request-resolved' ? [event.requestId] : [])));
+  return events.flatMap((event) => ((event.type === 'permission-request' || event.type === 'question') && !resolved.has(event.requestId) ? [event.requestId] : []));
+};
 
 // Contract test. The fixture is DERIVED, not captured: the handshake, thread/start, turn/start and turn/started lines
 // follow a real exchange with `codex app-server` 0.180.0 on a pipe; the text, command, patch and approvals are rebuilt
@@ -53,7 +59,6 @@ describe('codexAppServer', () => {
 
     it('decodes the whole conversation in order', () => {
       expect(events.map((event) => event.type)).toEqual([
-        'notice',
         'user-message',
         'permission-request',
         'request-resolved',
@@ -72,8 +77,14 @@ describe('codexAppServer', () => {
       ]);
     });
 
-    it('strips colors from stderr logs', () => {
-      expect(events[0]).toEqual({ type: 'notice', text: '2026-12-23T10:00:00.000Z  WARN codex_core: proceeding, even though we could not update PATH' });
+    it('shows only stderr errors and lines that are not logs, without colors', () => {
+      const codec = protocol.open({ cwd: '/p' });
+      const warn = fixture.find(({ stream }) => stream === 'err')!.line;
+      expect(codec.decode('err', warn)).toEqual([]);
+      expect(codec.decode('err', '\u001b[2m2026-12-23T10:00:00.000Z\u001b[0m \u001b[31mERROR\u001b[0m codex_core: stream failed')).toEqual([
+        { type: 'notice', text: '2026-12-23T10:00:00.000Z ERROR codex_core: stream failed' },
+      ]);
+      expect(codec.decode('err', "thread 'main' panicked")).toEqual([{ type: 'notice', text: "thread 'main' panicked" }]);
     });
 
     it('shows a command with its output', () => {
@@ -112,16 +123,13 @@ describe('codexAppServer', () => {
       ]);
     });
 
-    it('leaves nothing open once reduced', () => {
-      const state = events.reduce(reduceFeed, EMPTY_FEED);
-      expect(state.openRequests).toEqual([]);
-      expect(state.activity).toBe('waiting');
+    it('resolves every request and ends the turn', () => {
+      expect(unresolved(events)).toEqual([]);
+      expect(events.at(-1)?.type).toBe('turn-ended');
     });
 
     it('keeps a request open when its answer is not in the history yet', () => {
-      const state = replay(upTo('item/commandExecution/requestApproval')).events.reduce(reduceFeed, EMPTY_FEED);
-      expect(state.openRequests).toEqual(['0']);
-      expect(state.activity).toBe('attention');
+      expect(unresolved(replay(upTo('item/commandExecution/requestApproval')).events)).toEqual(['0']);
     });
 
     it('numbers its next request after the ones in the history', () => {

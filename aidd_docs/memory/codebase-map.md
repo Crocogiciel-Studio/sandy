@@ -15,7 +15,7 @@ flowchart TD
 - `src/adapters` : une implémentation par port (`sandbox/sbx`, `terminal/node-pty`, `installer/sbx`, `agent-protocol/claude`, `agent-protocol/codex`).
 - `src/shell/electron` : point d'assemblage. Fenêtres, sécurité, injection des adapters dans les use cases, IPC et preload.
 - `src/pty-host` : processus détaché qui fait tourner `node-pty` et garde l'écran de chaque session (xterm headless), ou le journal de lignes d'une session à tubes (`transcript.ts`), servi sur un socket. Il survit à l'app.
-- `src/ui` : React, découpé par feature (`onboarding`, `sessions`, `terminal`, `feed`, `preview`). `feed` est la vue formatée ; `feed-state.ts` y copie `reduceFeed` de `core/domain/feed.ts`, testé là-bas.
+- `src/ui` : React, découpé par feature (`onboarding`, `sessions`, `terminal`, `feed`, `preview`). `feed` est la vue formatée ; son réducteur `reduceFeed` vit dans `feed-state.ts` (seul usage), et les types du fil dupliqués dans `contracts` sont vérifiés égaux à ceux de `core` à la compilation.
 - `src/contracts` : types partagés de l'API IPC entre shell et UI.
 
 ## Entry points

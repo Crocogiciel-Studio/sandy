@@ -20,9 +20,10 @@ const COMPONENTS: Components = {
 
 const REMARK = [remarkGfm];
 
-type Status = 'running' | 'ok' | 'error';
-const STATUS_TEXT: Record<Status, string> = { running: 'running', ok: 'done', error: 'failed' };
-const statusOf = (result: ToolResult | undefined): Status => (!result ? 'running' : result.isError ? 'error' : 'ok');
+type Status = 'running' | 'stopped' | 'ok' | 'error';
+const STATUS_TEXT: Record<Status, string> = { running: 'running', stopped: 'stopped', ok: 'done', error: 'failed' };
+const statusOf = ({ result, stopped }: { result?: ToolResult; stopped?: true }): Status =>
+  result ? (result.isError ? 'error' : 'ok') : stopped ? 'stopped' : 'running';
 
 function ToolOutput({ result }: { result: ToolResult }) {
   if (!result.text) return null;
@@ -67,13 +68,13 @@ export const FeedItem = memo(function FeedItem({ item }: { item: Item }) {
       return <p className="feed-notice">{item.text}</p>;
     case 'tool-call':
       return (
-        <ToolLine name={item.name} summary={item.summary} status={statusOf(item.result)}>
-          {item.result ? <ToolOutput result={item.result} /> : <p className="quiet feed-indent">No output yet.</p>}
+        <ToolLine name={item.name} summary={item.summary} status={statusOf(item)}>
+          {item.result ? <ToolOutput result={item.result} /> : <p className="quiet feed-indent">{item.stopped ? 'No output.' : 'No output yet.'}</p>}
         </ToolLine>
       );
     case 'file-edit':
       return (
-        <ToolLine name={item.tool} summary={item.path} status={statusOf(item.result)} open>
+        <ToolLine name={item.tool} summary={item.path} status={statusOf(item)} open>
           <FileDiff edits={item.edits} />
           {item.result?.isError && <ToolOutput result={item.result} />}
         </ToolLine>

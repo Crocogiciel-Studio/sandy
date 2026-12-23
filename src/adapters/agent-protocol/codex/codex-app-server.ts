@@ -20,6 +20,9 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const isRequestId = (value: unknown): value is RequestId => typeof value === 'string' || (typeof value === 'number' && Number.isInteger(value));
 // Codex logs to stderr through `tracing`, in color.
 const stripAnsi = (text: string): string => text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '');
+// A `tracing` line below ERROR ("<timestamp>  WARN target: message"). Its logs could flood the feed:
+// only errors and lines that are not tracing logs (a panic, a shell message) become notices.
+const isQuietLog = (text: string): boolean => /^\S+\s+(TRACE|DEBUG|INFO|WARN)\s/.test(text);
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const firstLine = (text: string): string => clip(text.split('\n')[0]!, MAX_SUMMARY_CHARS);
 
@@ -128,7 +131,7 @@ class CodexAppServerCodec implements AgentCodec {
   decode(stream: LineStream, line: string): FeedEvent[] {
     if (stream === 'err') {
       const text = stripAnsi(line).trim();
-      return text ? [{ type: 'notice', text }] : [];
+      return text && !isQuietLog(text) ? [{ type: 'notice', text }] : [];
     }
     const message = parse(line);
     if (!message) return [];

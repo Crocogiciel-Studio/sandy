@@ -1,9 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_FEED, reduceFeed, type FeedEvent } from '../../../core/domain/feed';
+import type { FeedEvent } from '../../../core/domain/feed';
 import type { TranscriptEntry } from '../../../core/ports/terminal-provider';
 import { claudeStream, MAX_RESULT_CHARS } from './claude-stream';
+
+// Requests raised by the events and not resolved by them.
+const unresolved = (events: readonly FeedEvent[]): string[] => {
+  const resolved = new Set(events.flatMap((event) => (event.type === 'request-resolved' ? [event.requestId] : [])));
+  return events.flatMap((event) => ((event.type === 'permission-request' || event.type === 'question') && !resolved.has(event.requestId) ? [event.requestId] : []));
+};
 
 // Contract test. The fixture is a real capture of Claude Code 2.1.357 (`claude -p --input-format stream-json
 // --output-format stream-json --verbose --permission-prompt-tool stdio`, permission mode `manual`) driven by a script
@@ -122,17 +128,14 @@ describe('claudeStream', () => {
       expect(events.at(-3)).toEqual({ type: 'tool-result', callId: expect.any(String), isError: true, text: 'The user denied this action.', truncated: false });
     });
 
-    it('leaves nothing open once reduced', () => {
-      const state = events.reduce(reduceFeed, EMPTY_FEED);
-      expect(state.openRequests).toEqual([]);
-      expect(state.activity).toBe('waiting');
+    it('resolves every request and ends the turn', () => {
+      expect(unresolved(events)).toEqual([]);
+      expect(events.at(-1)?.type).toBe('turn-ended');
     });
 
     it('keeps a request open when its answer is not in the history yet', () => {
       const askedAt = fixture.findIndex(({ line }) => line.includes('"tool_name":"AskUserQuestion"'));
-      const state = replay(fixture.slice(0, askedAt + 1)).events.reduce(reduceFeed, EMPTY_FEED);
-      expect(state.openRequests).toEqual([question]);
-      expect(state.activity).toBe('attention');
+      expect(unresolved(replay(fixture.slice(0, askedAt + 1)).events)).toEqual([question]);
     });
   });
 
