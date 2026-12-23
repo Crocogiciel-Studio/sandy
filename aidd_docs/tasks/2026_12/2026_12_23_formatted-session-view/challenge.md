@@ -25,3 +25,24 @@ Aim: un dev qui découvre les agents mène une tâche de bout en bout avec Claud
 - Entrelacement live / historique au rattachement : l'hôte retient les lignes live derrière `history`, l'UI met les événements en tampon jusqu'à la réponse d'`attach`.
 - Troncature du journal : la poignée de main (init Claude, `thread/start` Codex) est épinglée, le rejeu garde l'identifiant de conversation.
 - Régression de la vue terminal : chemin inchangé quand `view` manque ou vaut `terminal`, tests existants verts (363 tests, `pnpm test`).
+
+## Round 2
+
+Aim: un dev qui découvre les agents mène une tâche de bout en bout avec Claude Code (et Codex) dans sandy, sans terminal, en voyant ce que l'agent attend de lui.
+
+### Deal breakers
+
+- None
+
+### To decide
+
+- Vue par défaut toujours `terminal` : un nouveau venu ne découvre pas la vue formatée, evidence `src/core/domain/preferences.ts:13` → la vue formatée devient-elle le défaut pour Claude et Codex ?
+- Aucun moyen d'interrompre un tour dans la vue formatée, evidence `grep -rn interrupt src` (commentaires seulement) → ajoute-t-on « Stop » avant le merge ?
+
+### Suggestions
+
+- None
+
+### Holds
+
+- `sbx exec -i` fait tourner Claude en stream-json dans une vraie sandbox : la sonde a reçu `init` et `result`, sans demande de permission (`scripts/probe-formatted-session.sh` sur Mac). Le mode de permission vient de la sandbox (`bypassPermissions` par défaut) ; décision de l'utilisateur : la sandbox fait foi, comme en vue terminal.

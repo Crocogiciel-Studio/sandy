@@ -15,6 +15,7 @@ Un dev qui découvre les agents mène une tâche de bout en bout avec Claude Cod
 - La vue terminal reste disponible et se comporte comme aujourd'hui.
 - La vue affiche les réponses de l'agent en markdown rendu, chaque action de l'agent (outil appelé, fichier modifié, diff) et ce qu'il attend de l'utilisateur.
 - Une question ou une demande de permission de l'agent se traite dans la vue, par des boutons ou un champ de réponse, sans clavier de terminal.
+- Le mode de permission est celui de la sandbox, comme en vue terminal : sandy n'en impose aucun. Avec le mode par défaut de `sbx` (`bypassPermissions`), aucune demande de permission n'est émise.
 - L'agent tourne dans sa sandbox comme une session terminal : mêmes isolation, policies réseau et secrets.
 - Un domaine bloqué apparaît dans la vue formatée sans bannière au-dessus de la session, avec les mêmes actions : laisser bloqué (avec « ne plus prévenir »), autoriser pour cette sandbox, prévenir l'agent de réessayer.
 - Une session formatée survit à sandy comme une session terminal : fermer la fenêtre ou quitter avec « Keep running » la laisse tourner, et son fil revient intact.
@@ -32,7 +33,7 @@ Un dev qui découvre les agents mène une tâche de bout en bout avec Claude Cod
 ## Done-when
 
 - Avec la vue formatée par défaut, une nouvelle session Claude Code s'ouvre sans terminal : l'utilisateur envoie une demande, lit la réponse mise en forme et voit chaque outil appelé et chaque diff.
-- Quand l'agent demande une permission, la session passe en attente, la demande s'affiche avec ses boutons, et refuser empêche l'action.
+- Dans une sandbox dont le mode de permission en émet, quand l'agent demande une permission, la session passe en attente, la demande s'affiche avec ses boutons, et refuser empêche l'action.
 - Quand l'agent pose une question, l'utilisateur y répond depuis la vue et l'agent reprend.
 - Un domaine bloqué pendant une session formatée s'affiche dans la vue ; « Allow » crée la règle limitée à la sandbox et l'agent est prévenu de réessayer ; « Keep blocked » ne crée aucune règle.
 - Avec la vue terminal par défaut, ou pour un agent non supporté, la session s'ouvre en terminal comme aujourd'hui.
