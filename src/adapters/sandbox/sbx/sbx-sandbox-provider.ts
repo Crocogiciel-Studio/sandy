@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process';
 import { delimiter } from 'node:path';
+import { createInterface } from 'node:readline';
+import { stripVTControlCharacters } from 'node:util';
 import type { PolicyLog } from '../../../core/domain/blocked-domain';
-import type { SandboxInfo, SandboxProvider, SessionCommand, SignInState } from '../../../core/ports/sandbox-provider';
+import type { PrepareProgress, SandboxInfo, SandboxProvider, SessionCommand, SignInState } from '../../../core/ports/sandbox-provider';
 import { searchDirs } from '../../../pty-host/search-dirs';
 import { agentArgs } from './agent-hooks';
 import { parseSignIn } from './sbx-diagnose';
@@ -15,22 +17,37 @@ const SBX_TIMEOUT_MS = 60_000;
 // Creating a sandbox pulls its image and builds its kits.
 const PREPARE_TIMEOUT_MS = 10 * 60_000;
 
+// A kit build can print more than execFile's default 1 MB, which would kill sbx.
+const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+
 // Resolves with stdout.
-export type RunSbx = (args: string[], options?: { timeoutMs?: number }) => Promise<string>;
+export type RunSbx = (args: string[], options?: { timeoutMs?: number } & PrepareProgress) => Promise<string>;
 
 // Actions without --json (`cp`) succeed or fail by exit code.
-const runSbx: RunSbx = (args, { timeoutMs = SBX_TIMEOUT_MS } = {}) =>
+const runSbx: RunSbx = (args, { timeoutMs = SBX_TIMEOUT_MS, onOutput, signal } = {}) =>
   new Promise((resolve, reject) => {
     // Windows spells the key `Path`: overwrite it rather than adding a second one.
     const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
     const env = { ...process.env, [pathKey]: searchDirs().join(delimiter) };
-    execFile('sbx', args, { env, timeout: timeoutMs }, (error, stdout, stderr) => {
+    const child = execFile('sbx', args, { env, timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, signal }, (error, stdout, stderr) => {
       if (!error) return resolve(stdout);
-      const reason = stderr.trim().split('\n').pop() || error.message;
+      const last = stderr.trim().split('\n').pop();
+      const timedOut = error.killed && !signal?.aborted;
+      const reason = timedOut ? `no result after ${timeoutMs / 1000} s${last ? ` (last output: ${last})` : ''}` : last || error.message;
       // The code survives so a missing binary (ENOENT) can be told apart from a failing one.
       // `stdout` too, in case `diagnose` exits non-zero when a check fails (not observed yet) but still prints its report.
       reject(Object.assign(new Error(`sbx ${args[0]} failed: ${reason}`), { code: (error as NodeJS.ErrnoException).code, stdout }));
     });
+    // Nobody can answer a question sbx asks here: with stdin closed it fails instead of waiting for the timeout.
+    child.stdin?.on('error', () => undefined).end();
+    if (!onOutput) return;
+    for (const input of [child.stdout, child.stderr]) {
+      if (!input) continue;
+      createInterface({ input }).on('line', (raw) => {
+        const line = stripVTControlCharacters(raw).trimEnd();
+        if (line) onOutput(line);
+      });
+    }
   });
 
 export class SbxSandboxProvider implements SandboxProvider {
@@ -69,8 +86,8 @@ export class SbxSandboxProvider implements SandboxProvider {
   }
 
   // -d creates or restarts the sandbox and returns without an agent session.
-  async prepare({ agent, projectPath, name }: { agent: string; projectPath: string; name: string }): Promise<void> {
-    await this.run(['run', '-d', agent, projectPath, '--name', name, ...this.kitArgs(agent)], { timeoutMs: PREPARE_TIMEOUT_MS });
+  async prepare({ agent, projectPath, name }: { agent: string; projectPath: string; name: string }, progress: PrepareProgress = {}): Promise<void> {
+    await this.run(['run', '-d', agent, projectPath, '--name', name, ...this.kitArgs(agent)], { timeoutMs: PREPARE_TIMEOUT_MS, ...progress });
   }
 
   // -i keeps stdin open without a TTY. sbx parses no flag after the sandbox name (v0.49.2 and v0.57.0), so argv needs no `--`.

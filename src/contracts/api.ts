@@ -29,6 +29,10 @@ export interface SessionApi {
   removeSandbox(name: string): Promise<ActionResult>;
   // Re-attaches the agent of an existing sandbox.
   attach(request: AttachSessionRequest): Promise<StartSessionResult>;
+  // What sbx prints while it prepares the sandbox of a launch, line by line.
+  onLaunchOutput(listener: (launchId: string, line: string) => void): () => void;
+  // Gives up on a launch still preparing its sandbox: its start or attach then resolves with a failure.
+  cancelLaunch(launchId: string): void;
   // Makes dropped host files reachable by the session's agent; resolves with the paths to type.
   prepareDrop(id: string, hostPaths: string[]): Promise<PrepareDropResult>;
   // Hosts (`name[:port]`) the session's agent tried to reach and sbx still blocks for its sandbox.
@@ -136,6 +140,8 @@ export interface StartSessionRequest {
   rows: number;
   // Defaults to `terminal`; `formatted` opens a terminal anyway for an agent without a formatted view.
   view?: SessionView;
+  // Chosen by the caller, to follow or cancel the launch.
+  launchId?: string;
 }
 
 // `data` redraws the session in a terminal of `cols` x `rows`.
@@ -170,6 +176,7 @@ export interface AttachSessionRequest {
   rows: number;
   // As for StartSessionRequest. `formatted` continues the sandbox's last conversation when sandy knows it.
   view?: SessionView;
+  launchId?: string;
 }
 
 export type ActionResult = { ok: true } | { ok: false; message: string };

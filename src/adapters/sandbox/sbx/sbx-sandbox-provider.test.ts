@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SbxSandboxProvider } from './sbx-sandbox-provider';
 
 describe('SbxSandboxProvider', () => {
@@ -214,5 +217,43 @@ describe('SbxSandboxProvider', () => {
 
   it('signs in with sbx login', () => {
     expect(provider.signInCommand()).toEqual({ command: 'sbx', args: ['login'] });
+  });
+});
+
+// The real process runner, against a stand-in `sbx` script found first on PATH.
+describe.skipIf(process.platform === 'win32')('SbxSandboxProvider running sbx', () => {
+  const path = process.env['PATH'];
+  let dir: string;
+  const request = { agent: 'codex', projectPath: '/p', name: 'n' };
+  const fakeSbx = (script: string): void => {
+    writeFileSync(join(dir, 'sbx'), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(dir, 'sbx'), 0o755);
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sandy-sbx-'));
+    process.env['PATH'] = `${dir}${delimiter}${path}`;
+  });
+  afterEach(() => {
+    process.env['PATH'] = path;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reports each line of stdout and stderr, without colors or carriage returns', async () => {
+    fakeSbx(`printf '\\033[32mpulling\\033[0m\\r50%%\\n' >&2; echo sandbox-id`);
+    const lines: string[] = [];
+    await new SbxSandboxProvider().prepare(request, { onOutput: (line) => lines.push(line) });
+    expect(lines.sort()).toEqual(['50%', 'pulling', 'sandbox-id']);
+  });
+
+  it('fails at once when sbx asks a question, instead of waiting for an answer', async () => {
+    fakeSbx(`printf 'Continue? [y/N] ' >&2; read answer || { echo 'no answer' >&2; exit 1; }`);
+    await expect(new SbxSandboxProvider().prepare(request)).rejects.toThrow('no answer');
+  });
+
+  it('stops sbx when the launch is cancelled', async () => {
+    fakeSbx('echo started; exec sleep 30');
+    const controller = new AbortController();
+    await expect(new SbxSandboxProvider().prepare(request, { signal: controller.signal, onOutput: () => controller.abort() })).rejects.toThrow('sbx run failed');
   });
 });

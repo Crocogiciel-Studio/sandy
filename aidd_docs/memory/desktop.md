@@ -22,6 +22,10 @@
 - Un clic affiche la fenêtre et active la session, si elle est encore ouverte.
 - Limite : arrêter ou supprimer une sandbox ferme ses sessions, ce qui peut notifier leur fin (non vérifié).
 
+## Launch trace
+
+- `launch.log` (dossier userData) garde chaque lancement formaté : sortie de `sbx run -d`, puis prêt, annulé ou échoué. Premier endroit à regarder quand un lancement semble bloqué.
+
 ## Native access
 
 - Process `sbx` lancés via `child_process` et `node-pty`, uniquement depuis les adapters.
