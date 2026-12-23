@@ -16,6 +16,8 @@ function fakeSandbox(fail = false) {
     allowHost: async () => {},
     attachCommand: () => ({ command: 'sbx', args: [] }),
     sessionCommand: () => ({ command: 'sbx', args: [] }),
+    prepare: async () => undefined,
+    streamCommand: () => ({ command: 'sbx', args: [] }),
     copyIn: async (request) => {
       if (fail) throw new Error('copy failed');
       copies.push(request);

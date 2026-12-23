@@ -1,5 +1,5 @@
 ---
-status: pending
+status: done
 ---
 
 # Instruction: Fil d'agent : domaine, codec Claude, commande sbx
