@@ -5,7 +5,7 @@ const sandbox = (installed: { version: string } | undefined) => ({ checkInstall:
 
 describe('checkSbx', () => {
   it('is ok on the minimum version', async () => {
-    expect(await checkSbx(sandbox({ version: '0.49.2' }))).toEqual({ status: 'ok', version: '0.49.2' });
+    expect(await checkSbx(sandbox({ version: '0.57.0' }))).toEqual({ status: 'ok', version: '0.57.0' });
   });
 
   it('is missing when sbx is not installed', async () => {
@@ -16,7 +16,7 @@ describe('checkSbx', () => {
     expect(await checkSbx(sandbox({ version: '0.9.0' }))).toEqual({
       status: 'outdated',
       version: '0.9.0',
-      minimum: '0.49.2',
+      minimum: '0.57.0',
     });
   });
 

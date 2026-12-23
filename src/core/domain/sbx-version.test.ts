@@ -21,8 +21,8 @@ describe('parseSbxVersion', () => {
 describe('isSbxVersionSupported', () => {
   it('accepts the minimum and anything newer', () => {
     expect(isSbxVersionSupported(MIN_SBX_VERSION)).toBe(true);
-    expect(isSbxVersionSupported('v0.49.3')).toBe(true);
-    expect(isSbxVersionSupported('0.50.0')).toBe(true);
+    expect(isSbxVersionSupported('v0.57.1')).toBe(true);
+    expect(isSbxVersionSupported('0.58.0')).toBe(true);
     expect(isSbxVersionSupported('1.0.0')).toBe(true);
   });
 
@@ -32,7 +32,7 @@ describe('isSbxVersionSupported', () => {
   });
 
   it('refuses older versions and unreadable ones', () => {
-    expect(isSbxVersionSupported('0.49.1')).toBe(false);
+    expect(isSbxVersionSupported('0.56.9')).toBe(false);
     expect(isSbxVersionSupported('0.40.0')).toBe(false);
     expect(isSbxVersionSupported('unknown')).toBe(false);
   });

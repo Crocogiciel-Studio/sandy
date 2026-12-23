@@ -1,7 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter } from 'node:path';
 import type { PolicyLog } from '../../../core/domain/blocked-domain';
 import type { SandboxInfo, SandboxProvider, SessionCommand, SignInState } from '../../../core/ports/sandbox-provider';
 import { searchDirs } from '../../../pty-host/search-dirs';
@@ -14,11 +12,6 @@ import { parseSbxVersionOutput } from './sbx-version';
 // Built-in agents listed by `sbx run --help` (latest observed); sbx exposes no JSON list.
 const AGENTS = ['claude', 'codex', 'copilot', 'cursor', 'devin', 'docker-agent', 'droid', 'gemini', 'kiro', 'opencode', 'shell'] as const;
 const SBX_TIMEOUT_MS = 60_000;
-// Kits applied when a Claude sandbox is created; sbx ignores --kit on an existing sandbox.
-const CLAUDE_KITS = ['ghcr.io/crocogiciel/sbx-kit-aidd:latest'] as const;
-// Status bar kit installed by the user's setup script; skipped when absent so sbx does not fail on it.
-const STATUSLINE_KIT_DIR = join(homedir(), '.sbx-kits', 'claude-statusline');
-const localKits = (): string[] => (existsSync(STATUSLINE_KIT_DIR) ? [STATUSLINE_KIT_DIR] : []);
 
 // Resolves with stdout.
 export type RunSbx = (args: string[]) => Promise<string>;
@@ -41,9 +34,9 @@ const runSbx: RunSbx = (args) =>
 export class SbxSandboxProvider implements SandboxProvider {
   constructor(
     private readonly run: RunSbx = runSbx,
-    private readonly claudeKits: readonly string[] = [...CLAUDE_KITS, ...localKits()],
-    // Kit directories shipped with the app (resolved by the shell); sbx builds them on creation.
-    private readonly bundledKits: readonly string[] = [],
+    // Kits applied when a Claude sandbox is created, all in the v3 format: sbx does not combine it with v1 or v2.
+    // sbx builds local ones on creation, and ignores --kit on an existing sandbox.
+    private readonly claudeKits: readonly string[] = [],
     // Receives what sbx printed when sandy concluded "signed out", to find out why it did.
     private readonly traceSignedOut: (report: string) => void = () => undefined,
   ) {}
@@ -65,7 +58,7 @@ export class SbxSandboxProvider implements SandboxProvider {
   }
 
   sessionCommand({ agent, projectPath, name }: { agent: string; projectPath: string; name: string }): SessionCommand {
-    const kits = agent === 'claude' ? [...this.claudeKits, ...this.bundledKits].flatMap((kit) => ['--kit', kit]) : [];
+    const kits = agent === 'claude' ? this.claudeKits.flatMap((kit) => ['--kit', kit]) : [];
     // Kits go before agentArgs: its leading `--` hands everything after it to the agent.
     return { command: 'sbx', args: ['run', agent, projectPath, '--name', name, ...kits, ...agentArgs(agent)] };
   }

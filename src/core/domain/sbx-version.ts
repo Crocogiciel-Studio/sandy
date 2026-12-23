@@ -1,5 +1,6 @@
-// Oldest `sbx` sandy is written against: the only version its adapter has been checked on.
-export const MIN_SBX_VERSION = '0.49.2';
+// Oldest `sbx` sandy supports: v3 kits compose with the `claude` agent since 0.51, and sandboxes follow the
+// host's time zone (status line reset times) since 0.56. 0.57 is the version the kits are written against.
+export const MIN_SBX_VERSION = '0.57.0';
 
 // "v0.49.2" or "0.49.2" as [0, 49, 2]; undefined for anything else.
 export function parseSbxVersion(text: string): [number, number, number] | undefined {

@@ -30,9 +30,13 @@ jobs:
       - run: pnpm build
 
   kits:
-    name: kits
+    name: kit ${{ matrix.kit }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        kit: [node, aidd, statusline, playwright, network]
     steps:
       - uses: actions/checkout@v7
-      # The kit frontend validates the descriptor while building the recipe, which also launches Chromium.
-      - run: docker buildx build kits/playwright -f kits/playwright/playwright.yaml --output type=cacheonly
+      # The kit frontend validates the descriptor while building the recipe; Playwright's also launches Chromium.
+      - run: docker buildx build kits/${{ matrix.kit }} -f kits/${{ matrix.kit }}/${{ matrix.kit }}.yaml --output type=cacheonly

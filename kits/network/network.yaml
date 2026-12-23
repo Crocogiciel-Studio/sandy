@@ -1,7 +1,7 @@
 # syntax=docker/sandbox-kit:3
 # How the agent reacts to a domain the sandbox proxy blocks, when sandy drives the session.
 #
-# Declaration-only mixin: no recipe, so the body is inline (`contentFile` is staged by a recipe).
+# Declaration-only mixin: no recipe, so the body is inline.
 # It overrides sbx's default advice to ask the user to run `sbx policy allow`: sandy shows a
 # banner instead, and tells the agent to retry once the user allows the domain.
 schemaVersion: "3"
@@ -11,8 +11,10 @@ displayName: Network access (sandy)
 description: What to do when a network request fails with HTTP 403 from the sandbox proxy (blocked domain).
 
 capabilities:
+  # Both versions, optional, as the published `claude` kit does: sbx accepts one of them for the whole set.
   - type: com.docker.sandbox/agent-context@1
-    config:
+    optional: true
+    config: &agent-context
       content: |
         ## Blocked domains (sandy)
 
@@ -26,3 +28,7 @@ capabilities:
         - When you finish, list each blocked domain with the steps still waiting on it.
         - If the user allows the domain, sandy sends you a message starting with `[sandy]`:
           retry the waiting steps then.
+
+  - type: com.docker.sandbox/agent-context@2
+    optional: true
+    config: *agent-context

@@ -1,0 +1,100 @@
+# syntax=docker/sandbox-kit:3
+# AI-Driven Dev (AIDD) plugins for Claude Code. Port to v3 of ghcr.io/crocogiciel/sbx-kit-aidd (v2):
+# sbx does not combine v2 kits with v3 ones.
+#
+# Declaration-only mixin: `claude plugin install` needs the sandbox's own claude and home.
+schemaVersion: "3"
+kind: mixin
+version: "1.0.0"
+displayName: AI-Driven Dev Framework
+description: "Installs the AI-Driven Dev (AIDD) plugins into Claude Code: an SDLC of skills and agents, from idea to reviewed pull request"
+sourceUrl: https://github.com/ai-driven-dev/framework
+
+# The plugins that ship hooks run them on node.
+requires: ["claude", "node", "git", "jq"]
+
+capabilities:
+  # The marketplace is a git clone over HTTPS, at install then on each update.
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      install:
+        allow: [github.com]
+      runtime:
+        allow: [github.com]
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        # Run as the agent: `claude plugin install` writes to $HOME/.claude, so as
+        # root it would land in /root and the agent would see nothing.
+        - command: |
+            set -e
+            claude plugin marketplace add ai-driven-dev/framework
+            # aidd-ui is flagged alpha upstream; it is installed here to match the
+            # `aidd` template. Drop it from this list to stay on the stable set.
+            for plugin in \
+              aidd-context \
+              aidd-refine \
+              aidd-dev \
+              aidd-vcs \
+              aidd-pm \
+              aidd-orchestrator \
+              aidd-ui
+            do
+              claude plugin install "${plugin}@aidd-framework"
+            done
+          user: agent
+          env: [HTTP_PROXY, HTTPS_PROXY, NO_PROXY, SSL_CERT_FILE, NODE_EXTRA_CA_CERTS]
+          description: "Install the AIDD marketplace and plugins"
+
+        # Installing a plugin records it in ~/.claude/settings.json
+        # (`extraKnownMarketplaces` + `enabledPlugins`). The sandbox runtime
+        # replaces that file with the host's own at session start, so on its own the
+        # install above leaves every plugin `✘ disabled` in the session. Managed
+        # settings live outside the home directory and take precedence, so the
+        # wiring is copied there — the user file is left untouched, which keeps this
+        # working should the runtime ever stop overwriting it (both files agree, and
+        # these keys are objects, so a merge cannot double anything up).
+        #
+        # Merged rather than written: the file is shared with the agent image and
+        # any other kit, so an existing one must survive.
+        - command: |
+            set -e
+            managed=/etc/claude-code/managed-settings.json
+            user=/home/agent/.claude/settings.json
+            mkdir -p "$(dirname "$managed")"
+            [ -s "$managed" ] || echo '{}' > "$managed"
+            # Never create the user file from root — it would end up root-owned.
+            # An empty second input makes the merge a no-op instead.
+            [ -s "$user" ] || user=/dev/null
+            tmp="$(mktemp)"
+            jq -s '.[0] * (.[1]
+                     | {extraKnownMarketplaces, enabledPlugins}
+                     | with_entries(select(.value != null)))' \
+               "$managed" "$user" > "$tmp"
+            mv "$tmp" "$managed"
+            chmod 0644 "$managed"
+          user: "0"
+          description: "Keep the plugins enabled once the runtime replaces the user settings"
+
+  # Both versions, optional, as the published `claude` kit does: sbx accepts one of them for the whole set.
+  - type: com.docker.sandbox/agent-context@1
+    optional: true
+    config: &agent-context
+      content: |
+        The AI-Driven Dev (AIDD) framework is installed as Claude Code plugins. Its
+        skills are namespaced `/<plugin>:<skill>`, and cover a full SDLC:
+
+        - `/aidd-orchestrator:01-sdlc "<goal>"` runs the whole pipeline: frame →
+          plan → implement → validate → review → challenge → ship.
+        - Single steps live in `aidd-dev` (`01-plan`, `02-implement`, `05-review`,
+          `08-debug`, …), `aidd-context` (project onboarding and context artifacts),
+          `aidd-pm` (backlog, user stories), `aidd-vcs` (commit, pull-request).
+
+        Prefer these skills over an ad-hoc approach when the user asks for AIDD, a
+        structured SDLC, or names one of the steps above. Run `/plugin` to list
+        what is available.
+
+  - type: com.docker.sandbox/agent-context@2
+    optional: true
+    config: *agent-context
