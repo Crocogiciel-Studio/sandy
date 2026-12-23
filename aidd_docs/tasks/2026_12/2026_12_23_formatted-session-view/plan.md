@@ -1,6 +1,6 @@
 ---
 objective: "Une session Claude Code (et Codex si son protocole le permet) s'ouvre au choix dans une vue formatée, pilotée par la sortie structurée de l'agent, sans régression de la vue terminal."
-status: pending
+status: in-progress
 ---
 
 # Plan: Vue de session formatée

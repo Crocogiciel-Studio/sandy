@@ -3,10 +3,12 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type Socket } from 'node:net';
 import { createLineDecoder, encodeMessage } from '../contracts/framing';
 import { PROTOCOL_VERSION, type ClientMessage, type HostMessage } from '../contracts/pty-messages';
-import { createPtyHost } from './host';
+import { createPtyHost, type Replay } from './host';
 import type { HostPaths } from './paths';
 
 const HELLO_TIMEOUT_MS = 5000;
+// Characters of lines per `history` part: even fully escaped, a part stays far below the framing limit.
+const HISTORY_PART_CHARS = 4 * 1024 * 1024;
 export const IDLE_EXIT_MS = 30_000;
 
 export interface HostServer {
@@ -20,11 +22,13 @@ interface Options {
   idleExitMs?: number;
   // Only tests pass another version, to play an older host.
   protocol?: number;
+  // Only tests pass a smaller bound.
+  transcriptBytes?: number;
 }
 
 // Serves the sessions over a socket. Sessions never depend on a client being connected.
 // Resolves `undefined` when another host already answers on the socket.
-export async function startHostServer({ paths, onClosed, idleExitMs = IDLE_EXIT_MS, protocol = PROTOCOL_VERSION }: Options): Promise<HostServer | undefined> {
+export async function startHostServer({ paths, onClosed, idleExitMs = IDLE_EXIT_MS, protocol = PROTOCOL_VERSION, transcriptBytes }: Options): Promise<HostServer | undefined> {
   mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
   if (process.platform !== 'win32') chmodSync(paths.dir, 0o700);
   if (await isAlive(paths.socket)) return undefined;
@@ -33,7 +37,7 @@ export async function startHostServer({ paths, onClosed, idleExitMs = IDLE_EXIT_
 
   const token = randomBytes(32).toString('hex');
 
-  // `attaching`: sessions whose snapshot is not sent yet. Their live events wait, so a snapshot is never overtaken.
+  // `attaching`: sessions whose snapshot or history is not sent yet. Their live events wait, so a snapshot is never overtaken.
   interface Client {
     socket: Socket;
     attaching: Map<string, string[]>;
@@ -49,18 +53,20 @@ export async function startHostServer({ paths, onClosed, idleExitMs = IDLE_EXIT_
   };
   const attach = (client: Client, id: string): void => {
     client.attaching.set(id, []);
-    void host.snapshot(id).then((snapshot) => {
+    void host.replay(id).then((replay) => {
       const queued = client.attaching.get(id) ?? [];
       client.attaching.delete(id);
-      const reply: HostMessage = snapshot ? { type: 'snapshot', id, ...snapshot } : { type: 'attach-failed', id };
-      client.socket.write(encodeMessage(reply));
+      replyFor(id, replay).forEach((reply) => client.socket.write(encodeMessage(reply)));
       queued.forEach((line) => client.socket.write(line));
     });
   };
-  const host = createPtyHost((event) => {
-    broadcast(event);
-    if (event.type === 'exit') queueMicrotask(checkIdle);
-  });
+  const host = createPtyHost(
+    (event) => {
+      broadcast(event);
+      if (event.type === 'exit') queueMicrotask(checkIdle);
+    },
+    { transcriptBytes },
+  );
 
   // A host with no session and nobody connected has no reason to live: it would be an orphan.
   let idleTimer: NodeJS.Timeout | undefined;
@@ -129,6 +135,25 @@ export async function startHostServer({ paths, onClosed, idleExitMs = IDLE_EXIT_
     onClosed();
   }
   return { shutdown };
+}
+
+function replyFor(id: string, replay: Replay | undefined): HostMessage[] {
+  if (!replay) return [{ type: 'attach-failed', id }];
+  if (replay.kind === 'pty') return [{ type: 'snapshot', id, cols: replay.cols, rows: replay.rows, data: replay.data }];
+  const parts: HostMessage[] = [];
+  let entries: typeof replay.entries = [];
+  let chars = 0;
+  for (const entry of replay.entries) {
+    if (entries.length > 0 && chars + entry.line.length > HISTORY_PART_CHARS) {
+      parts.push({ type: 'history', id, entries, truncated: replay.truncated, more: true });
+      entries = [];
+      chars = 0;
+    }
+    entries.push(entry);
+    chars += entry.line.length;
+  }
+  parts.push({ type: 'history', id, entries, truncated: replay.truncated, more: false });
+  return parts;
 }
 
 function tokenMatches(given: unknown, expected: string): boolean {

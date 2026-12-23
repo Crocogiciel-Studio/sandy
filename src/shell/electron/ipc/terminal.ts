@@ -18,7 +18,10 @@ export function registerTerminalIpc(terminal: TerminalProvider): void {
   ipcMain.handle('terminal:attach', async (_event, id: unknown): Promise<AttachTerminalResult> => {
     if (typeof id !== 'string') return { ok: false, message: 'Invalid request.' };
     try {
-      return { ok: true, ...(await terminal.attach(id)) };
+      const attached = await terminal.attach(id);
+      // A pipe session has no screen to draw.
+      if (attached.kind !== 'screen') return { ok: false, message: 'That session has no terminal.' };
+      return { ok: true, cols: attached.cols, rows: attached.rows, data: attached.data };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
     }
