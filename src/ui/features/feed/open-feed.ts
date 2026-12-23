@@ -35,7 +35,7 @@ export async function openFeed(
   let reporting = false;
   const apply = (id: string, events: readonly FeedEvent[]): void => {
     const before = snapshot.feed.activity;
-    snapshot = { ...snapshot, feed: events.reduce(reduceFeed, snapshot.feed) };
+    snapshot = { ...snapshot, feed: reduceFeed(snapshot.feed, events) };
     listeners.forEach((listener) => listener());
     if (reporting && snapshot.feed.activity !== before) onActivity(id, snapshot.feed.activity);
   };

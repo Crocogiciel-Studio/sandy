@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { PROTOCOL_VERSION, type HostMessage, type PtyRequest, type SessionInfo, type TranscriptEntry } from '../../../contracts/pty-messages';
+import { PROTOCOL_VERSION, type HostMessage, type PtyRequest, type SessionInfo, type LineStream as HostLineStream, type TranscriptEntry } from '../../../contracts/pty-messages';
 import {
   CommandNotFoundError,
+  type LineStream,
+  type TranscriptEntry as CoreTranscriptEntry,
   type LiveTerminal,
   type TerminalAttachment,
   type TerminalOptions,
@@ -10,6 +12,10 @@ import {
 import type { HostPaths } from '../../../pty-host/paths';
 import { openConnection, type HostConnection } from './host-client';
 import { connectToHost } from './host-launcher';
+
+// The pty-host speaks the contracts' copy of these types: they must stay the same as core's.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+true satisfies Same<HostLineStream, LineStream> & Same<TranscriptEntry, CoreTranscriptEntry>;
 
 type Pending = { resolve: (id: string) => void; reject: (error: Error) => void; command: string };
 // `entries`: the history parts received so far.

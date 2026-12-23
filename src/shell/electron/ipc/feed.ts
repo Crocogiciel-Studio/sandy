@@ -1,8 +1,12 @@
 import { BrowserWindow, ipcMain } from 'electron';
-import type { ActionResult, AttachFeedResult } from '../../../contracts/api';
-import { parseReply, type FeedEvent } from '../../../core/domain/feed';
+import type { ActionResult, AttachFeedResult, FeedEvent as SentFeedEvent, Reply as SentReply } from '../../../contracts/api';
+import { parseReply, type FeedEvent, type Reply } from '../../../core/domain/feed';
 import type { AgentCodec, AgentProtocol } from '../../../core/ports/agent-protocol';
 import type { LineStream, LiveTerminal, TerminalProvider } from '../../../core/ports/terminal-provider';
+
+// The renderer sees the contracts' copy of the feed types: they must stay the same as core's.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+true satisfies Same<SentFeedEvent, FeedEvent> & Same<SentReply, Reply>;
 
 interface FeedSession {
   agent: string;
