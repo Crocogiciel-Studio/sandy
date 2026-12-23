@@ -13,6 +13,8 @@ import { adoptLoginPath } from './login-path';
 import { registerPreferencesIpc } from './ipc/preferences';
 import { JsonFilePreferencesStore } from '../../adapters/preferences/json-file-preferences-store';
 import { createTray } from './tray';
+import { claudeStream } from '../../adapters/agent-protocol/claude/claude-stream';
+import { registerFeedIpc } from './ipc/feed';
 
 
 // Set once quitting is decided: until then closing the window only hides it.
@@ -89,14 +91,17 @@ async function start(): Promise<void> {
   // A host from an earlier launch keeps its sessions: reconnect to it first, so the quit dialog counts them.
   const host = await terminal.inspectHost();
   if (host === 'foreign' && !(await replaceForeignHost(terminal))) return app.quit();
-  if (host === 'compatible') await terminal.list();
-  registerTerminalIpc(terminal);
+  const live = host === 'compatible' ? await terminal.list() : [];
+  // Agents with a formatted view.
+  const protocols = [claudeStream];
+  const feed = registerFeedIpc({ terminal, protocols, live });
+  registerTerminalIpc(terminal, feed.isPipe);
   // Kits shipped with the app (electron-builder `extraResources`); sbx builds them from source on sandbox creation.
   const bundledKit = (name: string): string => join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'kits', name);
   const sandbox = new SbxSandboxProvider(undefined, CLAUDE_KITS.map(bundledKit), traceSignedOut);
   const preferences = registerPreferencesIpc(new JsonFilePreferencesStore(join(app.getPath('userData'), 'preferences.json')));
   registerSbxIpc({ sandbox, terminal });
-  registerSessionIpc({ sandbox, terminal, preferences });
+  registerSessionIpc({ sandbox, terminal, protocols, feed, preferences });
   registerNotificationIpc(showWindow, preferences);
   createWindow();
   if (process.platform !== 'darwin') createTray(showWindow);

@@ -1,5 +1,5 @@
 ---
-status: pending
+status: done
 ---
 
 # Instruction: Shell : démarrer, rattacher et piloter une session formatée

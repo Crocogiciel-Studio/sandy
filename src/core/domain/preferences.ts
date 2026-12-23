@@ -1,12 +1,16 @@
+import { isSessionView, type SessionView } from './feed';
+
 // What the user chose in sandy's settings.
 export interface Preferences {
   // Desktop notifications when a session needs the user.
   notifications: boolean;
   // Blocked hosts (`name[:port]`) the banner stays silent about, per sandbox name. Ignoring never allows a host.
   ignoredHosts: Readonly<Record<string, readonly string[]>>;
+  // How a new session opens, unless chosen otherwise at launch.
+  defaultView: SessionView;
 }
 
-export const DEFAULT_PREFERENCES: Preferences = { notifications: true, ignoredHosts: {} };
+export const DEFAULT_PREFERENCES: Preferences = { notifications: true, ignoredHosts: {}, defaultView: 'terminal' };
 
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
 
@@ -17,6 +21,7 @@ export function parsePreferences(raw: unknown): Preferences {
   return {
     notifications: typeof data['notifications'] === 'boolean' ? data['notifications'] : DEFAULT_PREFERENCES.notifications,
     ignoredHosts: Object.fromEntries(hosts.filter((entry): entry is [string, string[]] => isStringArray(entry[1]) && entry[1].length > 0)),
+    defaultView: isSessionView(data['defaultView']) ? data['defaultView'] : DEFAULT_PREFERENCES.defaultView,
   };
 }
 

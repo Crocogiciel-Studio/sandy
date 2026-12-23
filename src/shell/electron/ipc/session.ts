@@ -13,6 +13,7 @@ import type {
   StartSessionRequest,
   StartSessionResult,
 } from '../../../contracts/api';
+import type { AgentProtocol } from '../../../core/ports/agent-protocol';
 import type { SandboxProvider } from '../../../core/ports/sandbox-provider';
 import { CommandNotFoundError, type TerminalProvider } from '../../../core/ports/terminal-provider';
 import { sandboxDropPath } from '../../../core/domain/dropped-file';
@@ -21,17 +22,34 @@ import { allowBlockedHost, listBlockedHosts } from '../../../core/use-cases/bloc
 import { attachSession } from '../../../core/use-cases/attach-session';
 import { dropFiles } from '../../../core/use-cases/drop-files';
 import { removeSandbox, stopSandbox } from '../../../core/use-cases/manage-sandbox';
-import { startSession } from '../../../core/use-cases/start-session';
+import { startSession, type OpenedSession } from '../../../core/use-cases/start-session';
 import { ignoreHost, isHostIgnored } from '../../../core/domain/preferences';
+import { isSessionView, type SessionView } from '../../../core/domain/feed';
+import type { FeedRegistry } from './feed';
 import type { PreferencesHolder } from './preferences';
 import { isSize } from './terminal';
 
 const IMAGE_EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
-export function registerSessionIpc(deps: { sandbox: SandboxProvider; terminal: TerminalProvider; preferences: PreferencesHolder }): void {
+// A view the renderer asked for: missing means terminal, anything else is refused.
+const viewOf = (value: unknown): SessionView | undefined => (value === undefined ? 'terminal' : isSessionView(value) ? value : undefined);
+
+export function registerSessionIpc(deps: {
+  sandbox: SandboxProvider;
+  terminal: TerminalProvider;
+  protocols: readonly AgentProtocol[];
+  feed: FeedRegistry;
+  preferences: PreferencesHolder;
+}): void {
   const sessions = new Map<string, { sandboxName: string; projectPath: string; startedAt: number; allowedHosts: Set<string> }>();
   deps.terminal.onExit((id) => sessions.delete(id));
+
+  // Records a session this process opened; a formatted one hands its codec to the feed.
+  const track = ({ id, feed }: OpenedSession, agent: string, sandboxName: string, projectPath: string, resumeId?: string): void => {
+    sessions.set(id, { sandboxName, projectPath, startedAt: Date.now(), allowedHosts: new Set() });
+    if (feed) deps.feed.adopt(id, { agent, sandboxName, projectPath, ...(resumeId ? { resumeId } : {}) }, feed.codec, feed.events);
+  };
 
   ipcMain.handle('session:pick-project', async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -44,28 +62,31 @@ export function registerSessionIpc(deps: { sandbox: SandboxProvider; terminal: T
   // Sessions without it (the sign-in terminal) are not agent sessions.
   ipcMain.handle('session:list-live', async (): Promise<LiveSession[]> => {
     const live: LiveSession[] = [];
-    for (const { id, meta, startedAt } of await deps.terminal.list()) {
+    for (const { id, kind, meta, startedAt } of await deps.terminal.list()) {
       const { sandboxName, projectPath, agent } = meta;
       if (!sandboxName || !projectPath || !agent) continue;
       if (!sessions.has(id)) sessions.set(id, { sandboxName, projectPath, startedAt, allowedHosts: new Set() });
-      live.push({ id, agent, projectPath });
+      live.push({ id, agent, projectPath, view: kind === 'pipe' ? 'formatted' : 'terminal' });
     }
     return live;
   });
 
   ipcMain.handle('session:list-agents', () => [...deps.sandbox.listAgents()]);
 
+  ipcMain.handle('session:formatted-agents', () => deps.sandbox.listAgents().filter((agent) => deps.protocols.some((one) => one.agent === agent)));
+
   ipcMain.handle('session:start', async (_event, request: StartSessionRequest): Promise<StartSessionResult> => {
     const { agent, projectPath, cols, rows } = request;
-    if (!deps.sandbox.listAgents().includes(agent) || !isProjectDirectory(projectPath) || !isSize(cols) || !isSize(rows)) {
+    const view = viewOf(request.view);
+    if (!deps.sandbox.listAgents().includes(agent) || !isProjectDirectory(projectPath) || !isSize(cols) || !isSize(rows) || !view) {
       return { ok: false, message: 'Invalid session request.' };
     }
     try {
       // Every launch is a new sandbox: re-attaching an existing one is "new session" on its row.
       const suffix = randomUUID().slice(0, 6);
-      const id = await startSession(deps, { agent, projectPath, cols, rows, suffix });
-      sessions.set(id, { sandboxName: sessionName(agent, projectPath, suffix), projectPath, startedAt: Date.now(), allowedHosts: new Set() });
-      return { ok: true, id };
+      const opened = await startSession(deps, { agent, projectPath, cols, rows, view, suffix });
+      track(opened, agent, sessionName(agent, projectPath, suffix), projectPath);
+      return { ok: true, id: opened.id };
     } catch (error) {
       if (error instanceof CommandNotFoundError) return { ok: false, message: `${error.command} is not installed.` };
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -98,11 +119,14 @@ export function registerSessionIpc(deps: { sandbox: SandboxProvider; terminal: T
 
   ipcMain.handle('session:attach', async (_event, request: AttachSessionRequest): Promise<StartSessionResult> => {
     const { name, cols, rows } = request;
-    if (typeof name !== 'string' || !isSize(cols) || !isSize(rows)) return { ok: false, message: 'Invalid session request.' };
+    const view = viewOf(request.view);
+    if (typeof name !== 'string' || !isSize(cols) || !isSize(rows) || !view) return { ok: false, message: 'Invalid session request.' };
     try {
-      const { id, sandbox } = await attachSession(deps, { name, cols, rows });
-      sessions.set(id, { sandboxName: sandbox.name, projectPath: sandbox.workspaces[0] ?? '', startedAt: Date.now(), allowedHosts: new Set() });
-      return { ok: true, id };
+      // Without a known conversation, the formatted view starts a new one.
+      const resumeId = view === 'formatted' ? deps.feed.conversationOf(name) : undefined;
+      const opened = await attachSession(deps, { name, cols, rows, view, ...(resumeId ? { resumeId } : {}) });
+      track(opened, opened.sandbox.agent, opened.sandbox.name, opened.sandbox.workspaces[0] ?? '', resumeId);
+      return { ok: true, id: opened.id };
     } catch (error) {
       if (error instanceof CommandNotFoundError) return { ok: false, message: `${error.command} is not installed.` };
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
