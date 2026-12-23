@@ -25,7 +25,7 @@ function createWindow(): void {
   const window = new BrowserWindow({
     width: 1200,
     height: 800,
-    title: 'Sandy',
+    title: app.name,
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -64,7 +64,11 @@ function showWindow(): void {
   else createWindow();
 }
 
-app.setName('Sandy');
+// A dev run is its own app: the single-instance lock, the pty-host socket and the preferences all follow userData,
+// so it can run beside the installed Sandy without touching its sessions.
+const appName = app.isPackaged ? 'Sandy' : 'Sandy Dev';
+app.setName(appName);
+if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), appName));
 
 // A second instance would start its own pty-host, blind to the sessions of the one hidden in the tray.
 if (!app.requestSingleInstanceLock()) {

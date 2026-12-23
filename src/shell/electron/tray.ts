@@ -8,10 +8,10 @@ let tray: Tray | undefined;
 export function createTray(show: () => void): void {
   const file = app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(app.getAppPath(), 'build/icon.png');
   tray = new Tray(nativeImage.createFromPath(file).resize({ width: 16, height: 16 }));
-  tray.setToolTip('Sandy');
+  tray.setToolTip(app.name);
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Show Sandy', click: show },
+      { label: `Show ${app.name}`, click: show },
       { label: 'Quit', click: () => app.quit() },
     ]),
   );

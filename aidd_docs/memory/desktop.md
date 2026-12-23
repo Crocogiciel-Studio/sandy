@@ -14,6 +14,8 @@
 - Un hôte laissé par une autre version de sandy (mise à jour) ne peut pas être repris : sandy propose de l'arrêter ou de quitter.
 - Windows et Linux : pas de Dock, une icône de zone de notification (`tray.ts`) rouvre la fenêtre. L'icône est livrée hors asar (`extraResources`).
 
+- `pnpm dev` est une app distincte, « Sandy Dev » : son propre `userData`, donc ses propres verrou d'instance unique, `pty-host`, sessions et préférences. Elle tourne à côté de l'app installée. Les sandboxes restent communes (`sbx` fait foi).
+
 ## Notifications
 
 - Le renderer décide (`notify-transition.ts`), le shell affiche (`ipc/notification.ts`, `Notification` d'Electron) : seul le renderer connaît la session active et le focus.
