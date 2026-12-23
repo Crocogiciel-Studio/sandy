@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
+import type { SessionView } from '../../../contracts/api';
+import { VIEWS } from './session-views';
 
 export interface LaunchRequest {
   agent: string;
   projectPath: string;
+  view: SessionView;
 }
 
 export function LaunchSession({
@@ -14,9 +17,11 @@ export function LaunchSession({
   error?: string;
   initialProjectPath?: string;
 }) {
-  const { session } = window.sandy;
+  const { session, preferences } = window.sandy;
   const [agents, setAgents] = useState<string[]>([]);
+  const [formatted, setFormatted] = useState<string[]>([]);
   const [agent, setAgent] = useState('');
+  const [view, setView] = useState<SessionView>('terminal');
   const [projectPath, setProjectPath] = useState(initialProjectPath);
   const [launching, setLaunching] = useState(false);
 
@@ -25,7 +30,11 @@ export function LaunchSession({
       setAgents(list);
       setAgent((current) => current || (list[0] ?? ''));
     });
-  }, [session]);
+    void session.formattedAgents().then(setFormatted, () => undefined);
+    void preferences.get().then((saved) => setView(saved.defaultView), () => undefined);
+  }, [session, preferences]);
+
+  const canFormat = formatted.includes(agent);
 
   async function pickProject(): Promise<void> {
     const path = await session.pickProject();
@@ -35,7 +44,7 @@ export function LaunchSession({
   async function launch(): Promise<void> {
     setLaunching(true);
     try {
-      await onLaunch({ agent, projectPath });
+      await onLaunch({ agent, projectPath, view: canFormat ? view : 'terminal' });
     } finally {
       setLaunching(false);
     }
@@ -61,8 +70,21 @@ export function LaunchSession({
           <option key={name}>{name}</option>
         ))}
       </select>
+      {canFormat && (
+        <>
+          <span id="view-label">View</span>
+          <div className="launch-views" role="radiogroup" aria-labelledby="view-label">
+            {VIEWS.map((one) => (
+              <label key={one.view}>
+                <input type="radio" name="view" checked={view === one.view} onChange={() => setView(one.view)} />
+                {one.label}
+              </label>
+            ))}
+          </div>
+        </>
+      )}
       <button type="submit" className="primary" disabled={!projectPath || !agent || launching}>
-        Launch
+        {launching ? 'Launching…' : 'Launch'}
       </button>
       {error && (
         <p role="alert" className="error">

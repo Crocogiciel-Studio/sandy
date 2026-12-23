@@ -9,13 +9,14 @@ import { formatDroppedPaths } from './dropped-paths';
 import { listContinuationFor } from './list-continuation';
 import { lineEditInputFor } from './line-edit-key';
 import { newlineInputFor } from './newline-key';
-import { PROVISIONAL_HINT, type SessionState } from '../sessions/session-state';
-import { canTellAgent, retryMessage } from './retry-after-allow';
+import { SessionHeader } from '../sessions/SessionHeader';
+import type { SessionState } from '../sessions/session-state';
 import { ACTIVITY_OSC, type Activity, parseActivity } from './session-activity';
 import { currentTerminalTheme, followSystemTheme, terminalFont } from './terminal-theme';
+import { useAgentRetry } from './use-agent-retry';
 
-const PASTABLE_IMAGES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+export const PASTABLE_IMAGES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 // Enter sent in the same chunk as a paste is read as part of the paste: it follows a moment later.
 const SUBMIT_DELAY_MS = 150;
 
@@ -139,16 +140,15 @@ interface TerminalProps {
 export function Terminal({ session, visible, ended, title, provisional, projectPath, state, stateText }: TerminalProps) {
   const container = useRef<HTMLDivElement>(null);
   const [dropError, setDropError] = useState<string>();
-  // Allowed hosts the agent has not been told about yet.
-  const retries = useRef<string[]>([]);
-
-  // Types and submits one message for every waiting host: a working agent queues it, an idle one starts a turn.
-  const tellAgent = useCallback((): void => {
-    if (retries.current.length === 0 || !canTellAgent(state)) return;
-    session.xterm.paste(retryMessage(retries.current.splice(0)));
-    setTimeout(() => window.sandy.terminal.write(session.id, '\r'), SUBMIT_DELAY_MS);
-  }, [session, state]);
-  useEffect(tellAgent, [tellAgent]);
+  // Types and submits the message: a working agent queues it, an idle one starts a turn.
+  const typeAndSubmit = useCallback(
+    (message: string): void => {
+      session.xterm.paste(message);
+      setTimeout(() => window.sandy.terminal.write(session.id, '\r'), SUBMIT_DELAY_MS);
+    },
+    [session],
+  );
+  const tellAgent = useAgentRetry(state, typeAndSubmit);
 
   useEffect(() => {
     const element = container.current;
@@ -211,25 +211,11 @@ export function Terminal({ session, visible, ended, title, provisional, projectP
 
   return (
     <div className="terminal" data-state={ended ? 'ended' : 'running'} style={{ display: visible ? 'flex' : 'none' }}>
-      <header className="terminal-header">
-        <span className="dot" data-state={state} aria-hidden="true" />
-        <strong className="session-name" data-provisional={provisional || undefined} title={provisional ? PROVISIONAL_HINT : title}>
-          {title}
-        </strong>
-        <span className="quiet" title={projectPath}>
-          {projectPath.split(/[\\/]/).filter(Boolean).at(-1) ?? projectPath}
-        </span>
-        <span className="row-state" data-state={state} role="status">
-          {stateText}
-        </span>
-      </header>
+      <SessionHeader title={title} provisional={provisional} projectPath={projectPath} state={state} stateText={stateText} />
       <BlockedHosts
         sessionId={session.id}
         active={visible && !ended}
-        onAllowed={(host) => {
-          retries.current.push(host);
-          tellAgent();
-        }}
+        onAllowed={tellAgent}
       />
       <div ref={container} className="terminal-screen" />
       {dropError && (

@@ -13,6 +13,9 @@ import { adoptLoginPath } from './login-path';
 import { registerPreferencesIpc } from './ipc/preferences';
 import { JsonFilePreferencesStore } from '../../adapters/preferences/json-file-preferences-store';
 import { createTray } from './tray';
+import { claudeStream } from '../../adapters/agent-protocol/claude/claude-stream';
+import { codexAppServer } from '../../adapters/agent-protocol/codex/codex-app-server';
+import { registerFeedIpc } from './ipc/feed';
 
 
 // Set once quitting is decided: until then closing the window only hides it.
@@ -22,7 +25,7 @@ function createWindow(): void {
   const window = new BrowserWindow({
     width: 1200,
     height: 800,
-    title: 'Sandy',
+    title: app.name,
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -61,7 +64,11 @@ function showWindow(): void {
   else createWindow();
 }
 
-app.setName('Sandy');
+// A dev run is its own app: the single-instance lock, the pty-host socket and the preferences all follow userData,
+// so it can run beside the installed Sandy without touching its sessions.
+const appName = app.isPackaged ? 'Sandy' : 'Sandy Dev';
+app.setName(appName);
+if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), appName));
 
 // A second instance would start its own pty-host, blind to the sessions of the one hidden in the tray.
 if (!app.requestSingleInstanceLock()) {
@@ -80,6 +87,10 @@ function traceSignedOut(report: string): void {
 // Directories of `kits/`. `node` serves `aidd` and `playwright`, which require it.
 const CLAUDE_KITS = ['node', 'aidd', 'statusline', 'playwright', 'network'];
 
+function traceLaunch(line: string): void {
+  appendFile(join(app.getPath('userData'), 'launch.log'), `${new Date().toISOString()} ${line}\n`, () => undefined);
+}
+
 async function start(): Promise<void> {
   // Packaged builds get their icon from electron-builder; in dev the dock would show Electron's.
   if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), 'build/icon.png'));
@@ -89,14 +100,17 @@ async function start(): Promise<void> {
   // A host from an earlier launch keeps its sessions: reconnect to it first, so the quit dialog counts them.
   const host = await terminal.inspectHost();
   if (host === 'foreign' && !(await replaceForeignHost(terminal))) return app.quit();
-  if (host === 'compatible') await terminal.list();
-  registerTerminalIpc(terminal);
+  const live = host === 'compatible' ? await terminal.list() : [];
+  // Agents with a formatted view.
+  const protocols = [claudeStream, codexAppServer(app.getVersion())];
+  const feed = registerFeedIpc({ terminal, protocols, live });
+  registerTerminalIpc(terminal, feed.isPipe);
   // Kits shipped with the app (electron-builder `extraResources`); sbx builds them from source on sandbox creation.
   const bundledKit = (name: string): string => join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'kits', name);
   const sandbox = new SbxSandboxProvider(undefined, CLAUDE_KITS.map(bundledKit), traceSignedOut);
   const preferences = registerPreferencesIpc(new JsonFilePreferencesStore(join(app.getPath('userData'), 'preferences.json')));
   registerSbxIpc({ sandbox, terminal });
-  registerSessionIpc({ sandbox, terminal, preferences });
+  registerSessionIpc({ sandbox, terminal, protocols, feed, preferences, traceLaunch });
   registerNotificationIpc(showWindow, preferences);
   createWindow();
   if (process.platform !== 'darwin') createTray(showWindow);

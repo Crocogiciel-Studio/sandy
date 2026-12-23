@@ -9,6 +9,7 @@ import { createLineDecoder, encodeMessage } from '../../../contracts/framing';
 import type { HostMessage } from '../../../contracts/pty-messages';
 import { hostPaths } from '../../../pty-host/paths';
 import { startHostServer, type HostServer } from '../../../pty-host/server';
+import { PINNED_ENTRIES } from '../../../pty-host/transcript';
 
 const dirs: string[] = [];
 const servers: HostServer[] = [];
@@ -200,6 +201,88 @@ describe('pty-host server', () => {
     expect(await waitFor(() => messages.find((m) => m.type === 'attach-failed'))).toEqual({ type: 'attach-failed', id: 'nope' });
   });
 
+  describe('pipe sessions', () => {
+    const ECHO = 'require("readline").createInterface({ input: process.stdin }).on("line", (l) => console.log("echo:" + l))';
+    const pipe = (id: string, script = ECHO) => open(id, { kind: 'pipe', args: ['-e', script] });
+
+    it('sends the history on attach, then the live lines, in that order', async () => {
+      const { paths } = await start();
+      const first = await client(paths);
+      first.connection.send(pipe('a'));
+      await waitFor(() => first.messages.find((m) => m.type === 'opened'));
+      first.connection.send({ type: 'write', id: 'a', data: 'before' });
+      await waitFor(() => first.messages.find((m) => m.type === 'line' && m.line === 'echo:before'));
+      first.connection.close();
+
+      const second = await client(paths);
+      second.connection.send({ type: 'list' });
+      second.connection.send({ type: 'attach', id: 'a' });
+      second.connection.send({ type: 'write', id: 'a', data: 'after' });
+
+      await waitFor(() => second.messages.find((m) => m.type === 'line' && m.line === 'echo:after'));
+      expect(second.messages.find((m) => m.type === 'sessions')).toMatchObject({ sessions: [{ id: 'a', kind: 'pipe' }] });
+      const kinds = second.messages.map((m) => m.type);
+      expect(kinds).not.toContain('snapshot');
+      expect(kinds.indexOf('history')).toBeLessThan(kinds.indexOf('line'));
+      expect(second.messages.find((m) => m.type === 'history')).toEqual({
+        type: 'history',
+        id: 'a',
+        truncated: false,
+        more: false,
+        entries: [
+          { stream: 'in', line: 'before' },
+          { stream: 'out', line: 'echo:before' },
+        ],
+      });
+    });
+
+    it('replays a truncated history, most recent lines first kept', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'sh-'));
+      dirs.push(dir);
+      const paths = hostPaths(dir);
+      // 1 byte per pinned line, then room for 2 of the 6-byte lines.
+      const server = await startHostServer({ paths, transcriptBytes: PINNED_ENTRIES + 12, onClosed: () => undefined });
+      if (!server) throw new Error('server did not start');
+      servers.push(server);
+      const { connection, messages } = await client(paths);
+      const script = `for (let i = 0; i < ${PINNED_ENTRIES}; i++) console.log("h"); console.log("aaaaaa"); console.log("bbbbbb"); console.log("cccccc"); setInterval(() => undefined, 1000)`;
+      connection.send(pipe('a', script));
+      await waitFor(() => messages.find((m) => m.type === 'line' && m.line === 'cccccc'));
+
+      connection.send({ type: 'attach', id: 'a' });
+
+      const head = Array.from({ length: PINNED_ENTRIES }, () => ({ stream: 'out', line: 'h' }));
+      expect(await waitFor(() => messages.find((m) => m.type === 'history'))).toMatchObject({
+        truncated: true,
+        entries: [...head, { stream: 'out', line: 'bbbbbb' }, { stream: 'out', line: 'cccccc' }],
+      });
+    });
+
+    it('is relayed by the app: lines once bound, history in parts joined', async () => {
+      const { paths } = await start();
+      const big = 3 * 1024 * 1024;
+      const direct = await client(paths);
+      direct.connection.send(pipe('a', `for (const c of "xyz") console.log(c.repeat(${big})); setInterval(() => console.log("tick"), 40)`));
+      await waitFor(() => direct.messages.find((m) => m.type === 'line' && m.line === 'tick'));
+      const terminal = new NodePtyTerminal('unused', paths);
+      const seen: string[] = [];
+      terminal.onLine((_id, stream, line) => seen.push(`${stream}:${line}`));
+      await terminal.inspectHost();
+      expect(await terminal.list()).toMatchObject([{ id: 'a', kind: 'pipe' }]);
+
+      await new Promise((wake) => setTimeout(wake, 150));
+      expect(seen).toEqual([]);
+
+      const attached = await terminal.attach('a');
+      expect(attached.kind).toBe('history');
+      if (attached.kind !== 'history') return;
+      expect(attached.truncated).toBe(false);
+      expect(attached.entries.slice(0, 3).map((entry) => [entry.line[0], entry.line.length])).toEqual([['x', big], ['y', big], ['z', big]]);
+      await waitFor(() => (seen.includes('out:tick') ? true : undefined));
+      terminal.disconnect();
+    }, 20000);
+  });
+
   describe('as seen by the app', () => {
     it('finds no host when none runs', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'sh-'));
@@ -232,6 +315,12 @@ describe('pty-host server', () => {
       await terminal.stopForeignHost();
 
       expect(closed.value).toBe(true);
+    });
+
+    it('sees a host of the previous protocol as foreign', async () => {
+      const { paths } = await start(30_000, 1);
+
+      expect(await new NodePtyTerminal('unused', paths).inspectHost()).toBe('foreign');
     });
 
     it('keeps the host and its sessions when the app only disconnects', async () => {

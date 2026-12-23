@@ -20,8 +20,8 @@ describe('JsonFilePreferencesStore', () => {
 
   it('reads back what it saved, creating the folder', () => {
     const store = new JsonFilePreferencesStore(fileIn());
-    store.save({ notifications: false, ignoredHosts: { box: ['a.com'] } });
-    expect(store.load()).toEqual({ notifications: false, ignoredHosts: { box: ['a.com'] } });
+    store.save({ notifications: false, ignoredHosts: { box: ['a.com'] }, defaultView: 'formatted' });
+    expect(store.load()).toEqual({ notifications: false, ignoredHosts: { box: ['a.com'] }, defaultView: 'formatted' });
   });
 
   it('gives the defaults when the file is not JSON', () => {

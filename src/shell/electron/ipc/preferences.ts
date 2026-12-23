@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import { isSessionView } from '../../../core/domain/feed';
 import { unignoreHost, type Preferences } from '../../../core/domain/preferences';
 import type { PreferencesStore } from '../../../core/ports/preferences-store';
 
@@ -30,6 +31,10 @@ export function registerPreferencesIpc(store: PreferencesStore): PreferencesHold
 
   ipcMain.handle('preferences:unignore-host', (_event, sandbox: unknown, host: unknown): Preferences =>
     typeof sandbox === 'string' && typeof host === 'string' ? holder.update((all) => unignoreHost(all, sandbox, host)) : holder.get(),
+  );
+
+  ipcMain.handle('preferences:set-default-view', (_event, view: unknown): Preferences =>
+    isSessionView(view) ? holder.update((all) => ({ ...all, defaultView: view })) : holder.get(),
   );
 
   return holder;
