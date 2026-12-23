@@ -30,6 +30,10 @@ export interface SandboxProvider {
   // Rejects when the copy fails.
   copyIn(request: { sandboxName: string; hostPath: string; sandboxPath: string }): Promise<void>;
   sessionCommand(request: { agent: string; projectPath: string; name: string }): SessionCommand;
+  // Creates the sandbox (kits included) or restarts it, without starting a session. Rejects when sbx fails.
+  prepare(request: { agent: string; projectPath: string; name: string }): Promise<void>;
+  // Runs `argv` in a prepared sandbox, on plain pipes, from the project directory.
+  streamCommand(request: { name: string; projectPath: string; argv: readonly string[] }): SessionCommand;
   // Both reject when sbx fails.
   stop(name: string): Promise<void>;
   remove(name: string): Promise<void>;

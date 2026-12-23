@@ -12,17 +12,19 @@ import { parseSbxVersionOutput } from './sbx-version';
 // Built-in agents listed by `sbx run --help` (latest observed); sbx exposes no JSON list.
 const AGENTS = ['claude', 'codex', 'copilot', 'cursor', 'devin', 'docker-agent', 'droid', 'gemini', 'kiro', 'opencode', 'shell'] as const;
 const SBX_TIMEOUT_MS = 60_000;
+// Creating a sandbox pulls its image and builds its kits.
+const PREPARE_TIMEOUT_MS = 10 * 60_000;
 
 // Resolves with stdout.
-export type RunSbx = (args: string[]) => Promise<string>;
+export type RunSbx = (args: string[], options?: { timeoutMs?: number }) => Promise<string>;
 
 // Actions without --json (`cp`) succeed or fail by exit code.
-const runSbx: RunSbx = (args) =>
+const runSbx: RunSbx = (args, { timeoutMs = SBX_TIMEOUT_MS } = {}) =>
   new Promise((resolve, reject) => {
     // Windows spells the key `Path`: overwrite it rather than adding a second one.
     const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
     const env = { ...process.env, [pathKey]: searchDirs().join(delimiter) };
-    execFile('sbx', args, { env, timeout: SBX_TIMEOUT_MS }, (error, stdout, stderr) => {
+    execFile('sbx', args, { env, timeout: timeoutMs }, (error, stdout, stderr) => {
       if (!error) return resolve(stdout);
       const reason = stderr.trim().split('\n').pop() || error.message;
       // The code survives so a missing binary (ENOENT) can be told apart from a failing one.
@@ -57,10 +59,23 @@ export class SbxSandboxProvider implements SandboxProvider {
     return version ? { version } : undefined;
   }
 
+  private kitArgs(agent: string): string[] {
+    return agent === 'claude' ? this.claudeKits.flatMap((kit) => ['--kit', kit]) : [];
+  }
+
   sessionCommand({ agent, projectPath, name }: { agent: string; projectPath: string; name: string }): SessionCommand {
-    const kits = agent === 'claude' ? this.claudeKits.flatMap((kit) => ['--kit', kit]) : [];
     // Kits go before agentArgs: its leading `--` hands everything after it to the agent.
-    return { command: 'sbx', args: ['run', agent, projectPath, '--name', name, ...kits, ...agentArgs(agent)] };
+    return { command: 'sbx', args: ['run', agent, projectPath, '--name', name, ...this.kitArgs(agent), ...agentArgs(agent)] };
+  }
+
+  // -d creates or restarts the sandbox and returns without an agent session.
+  async prepare({ agent, projectPath, name }: { agent: string; projectPath: string; name: string }): Promise<void> {
+    await this.run(['run', '-d', agent, projectPath, '--name', name, ...this.kitArgs(agent)], { timeoutMs: PREPARE_TIMEOUT_MS });
+  }
+
+  // -i keeps stdin open without a TTY. sbx parses no flag after the sandbox name (v0.49.2 and v0.57.0), so argv needs no `--`.
+  streamCommand({ name, projectPath, argv }: { name: string; projectPath: string; argv: readonly string[] }): SessionCommand {
+    return { command: 'sbx', args: ['exec', '-i', '-w', projectPath, name, ...argv] };
   }
 
   async checkSignIn(): Promise<SignInState> {

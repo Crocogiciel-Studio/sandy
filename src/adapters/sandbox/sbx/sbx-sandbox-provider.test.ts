@@ -46,6 +46,33 @@ describe('SbxSandboxProvider', () => {
     expect(kitted.sessionCommand({ agent: 'codex', projectPath: '/p', name: 'n' }).args).not.toContain('--kit');
   });
 
+  it('prepares with sbx run -d AGENT PATH --name NAME and the kits, on its own 10-minute timeout', async () => {
+    const calls: [string[], { timeoutMs?: number } | undefined][] = [];
+    const preparing = new SbxSandboxProvider(async (args, options) => (calls.push([args, options]), ''), ['kit-a', '/app/kits/k']);
+
+    await preparing.prepare({ agent: 'claude', projectPath: '/home/me/Mon Projet', name: 'claude-mon-projet-1a2b3c' });
+    await preparing.prepare({ agent: 'codex', projectPath: '/p', name: 'codex-p' });
+
+    expect(calls).toEqual([
+      [['run', '-d', 'claude', '/home/me/Mon Projet', '--name', 'claude-mon-projet-1a2b3c', '--kit', 'kit-a', '--kit', '/app/kits/k'], { timeoutMs: 600_000 }],
+      [['run', '-d', 'codex', '/p', '--name', 'codex-p'], { timeoutMs: 600_000 }],
+    ]);
+  });
+
+  it('rejects prepare when sbx fails', async () => {
+    const failing = new SbxSandboxProvider(async () => {
+      throw new Error('sbx run failed: boom');
+    });
+    await expect(failing.prepare({ agent: 'claude', projectPath: '/p', name: 'n' })).rejects.toThrow('boom');
+  });
+
+  it('streams with sbx exec -i -w PATH NAME ARGV', () => {
+    expect(provider.streamCommand({ name: 'claude-app', projectPath: '/home/me/My App', argv: ['claude', '-p', '--verbose'] })).toEqual({
+      command: 'sbx',
+      args: ['exec', '-i', '-w', '/home/me/My App', 'claude-app', 'claude', '-p', '--verbose'],
+    });
+  });
+
   it('copies a file with sbx cp SRC SANDBOX:DST', async () => {
     const calls: string[][] = [];
     const copying = new SbxSandboxProvider(async (args) => (calls.push(args), ''));
