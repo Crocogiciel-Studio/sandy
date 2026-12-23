@@ -9,7 +9,7 @@
 - Fermer la fenêtre la masque (elle n'est pas détruite) : les terminaux xterm et la liste des sessions vivent dans le renderer, donc les sessions continuent et reviennent intactes. 
 - Quitter (Cmd+Q, menu du tray) avec des sessions ouvre un choix : « Keep running » (défaut) laisse le `pty-host` et les agents tourner, « Stop sessions » les arrête et arrête l'hôte, « Cancel » annule. Sans session, quitter arrête l'hôte.
 - Au lancement suivant, sandy se reconnecte à l'hôte, restaure les onglets (`session:list-live`) et rejoue l'écran de chacun. Les sessions finies pendant l'absence n'apparaissent plus. Un titre de session et son état d'activité se rétablissent au prochain signal de l'agent.
-- Une session formatée survit de même : au lancement suivant, son fil est reconstruit en décodant tout le journal de l'hôte (`feed:attach`), demandes encore ouvertes comprises. Si le journal a perdu ses premières lignes, le fil le signale.
+- Une session formatée survit de même : au lancement suivant, son fil est reconstruit en décodant tout le journal de l'hôte (`feed:attach`), demandes encore ouvertes comprises. Si le journal a perdu des lignes (jamais les toutes premières), le fil le signale.
 - « New session » sur une sandbox en vue formatée reprend la dernière conversation de son agent connue de ce lancement ; sinon, une nouvelle.
 - Un hôte laissé par une autre version de sandy (mise à jour) ne peut pas être repris : sandy propose de l'arrêter ou de quitter.
 - Windows et Linux : pas de Dock, une icône de zone de notification (`tray.ts`) rouvre la fenêtre. L'icône est livrée hors asar (`extraResources`).
