@@ -42,7 +42,20 @@ export async function openTerminal(
   // The font is loaded lazily: xterm measures its cells once, so a fallback font at that moment
   // skews every column until the next resize.
   await document.fonts.load(`13px ${terminalFont()}`).catch(() => undefined);
-  const xterm = new XTerm({ allowProposedApi: true, cursorBlink: true, fontFamily: terminalFont(), fontSize: 13, theme: currentTerminalTheme() });
+  const xterm = new XTerm({
+    allowProposedApi: true,
+    cursorBlink: true,
+    fontFamily: terminalFont(),
+    fontSize: 13,
+    theme: currentTerminalTheme(),
+    // xterm's own handler opens a blank window before setting its address, which sandy refuses.
+    // The address is confirmed because the text of the link can show another one.
+    linkHandler: {
+      activate: (_event, uri) => {
+        if (window.confirm(`Open this link in your browser?\n\n${uri}`)) window.open(uri, '_blank', 'noopener');
+      },
+    },
+  });
   // Agents lay out their status bars with recent Unicode widths (emoji take two cells).
   xterm.loadAddon(new Unicode11Addon());
   xterm.unicode.activeVersion = '11';

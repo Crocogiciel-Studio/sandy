@@ -1,6 +1,6 @@
 import { appendFile } from 'node:fs';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, shell } from 'electron';
 import { SbxSandboxProvider } from '../../adapters/sandbox/sbx/sbx-sandbox-provider';
 import { NodePtyTerminal } from '../../adapters/terminal/node-pty/node-pty-terminal';
 import { registerNotificationIpc } from './ipc/notification';
@@ -10,6 +10,7 @@ import { registerTerminalIpc } from './ipc/terminal';
 import { hostPaths } from '../../pty-host/paths';
 import { quitChoice, quitPrompt, type QuitChoice } from './quit-guard';
 import { adoptLoginPath } from './login-path';
+import { isWebLink } from './web-link';
 import { registerPreferencesIpc } from './ipc/preferences';
 import { JsonFilePreferencesStore } from '../../adapters/preferences/json-file-preferences-store';
 import { createTray } from './tray';
@@ -44,7 +45,11 @@ function createWindow(): void {
       window.hide();
     }
   });
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Links open in the system browser, never in a window of sandy.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (isWebLink(url)) void shell.openExternal(url).catch(() => undefined);
+    return { action: 'deny' };
+  });
   window.webContents.on('will-navigate', (event) => event.preventDefault());
 
   const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
