@@ -11,3 +11,7 @@ export const retryMessage = (hosts: readonly string[]): string => {
 
 // Enter while the agent asks for a permission would answer it: the message waits until it does not.
 export const canTellAgent = (state: SessionState): boolean => state !== 'attention' && state !== 'ended';
+
+// Empties the queue into one message when the agent can be told, else leaves it waiting.
+export const takeRetryMessage = (queue: string[], state: SessionState): string | undefined =>
+  queue.length > 0 && canTellAgent(state) ? retryMessage(queue.splice(0)) : undefined;

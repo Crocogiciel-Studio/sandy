@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SbxSandboxProvider } from './sbx-sandbox-provider';
 
 describe('SbxSandboxProvider', () => {
@@ -46,6 +49,43 @@ describe('SbxSandboxProvider', () => {
     expect(kitted.sessionCommand({ agent: 'codex', projectPath: '/p', name: 'n' }).args).not.toContain('--kit');
   });
 
+  it('prepares with sbx run -d AGENT PATH --name NAME and the kits, on its own 10-minute timeout', async () => {
+    const calls: [string[], { timeoutMs?: number } | undefined][] = [];
+    const preparing = new SbxSandboxProvider(async (args, options) => (calls.push([args, options]), ''), ['kit-a', '/app/kits/k']);
+
+    await preparing.prepare({ agent: 'claude', projectPath: '/home/me/Mon Projet', name: 'claude-mon-projet-1a2b3c' });
+    await preparing.prepare({ agent: 'codex', projectPath: '/p', name: 'codex-p' });
+
+    expect(calls).toEqual([
+      [['run', '-d', 'claude', '/home/me/Mon Projet', '--name', 'claude-mon-projet-1a2b3c', '--kit', 'kit-a', '--kit', '/app/kits/k'], { timeoutMs: 600_000 }],
+      [['run', '-d', 'codex', '/p', '--name', 'codex-p'], { timeoutMs: 600_000 }],
+    ]);
+  });
+
+  it('creates on a clone with --clone, before the kits and the agent arguments', async () => {
+    const calls: string[][] = [];
+    const cloning = new SbxSandboxProvider(async (args) => (calls.push(args), ''), ['kit-a']);
+    const request = { agent: 'claude', projectPath: '/p', name: 'n', clone: true };
+
+    expect(cloning.sessionCommand(request).args.slice(0, 9)).toEqual(['run', 'claude', '/p', '--name', 'n', '--clone', '--kit', 'kit-a', '--']);
+    await cloning.prepare(request);
+    expect(calls).toEqual([['run', '-d', 'claude', '/p', '--name', 'n', '--clone', '--kit', 'kit-a']]);
+  });
+
+  it('rejects prepare when sbx fails', async () => {
+    const failing = new SbxSandboxProvider(async () => {
+      throw new Error('sbx run failed: boom');
+    });
+    await expect(failing.prepare({ agent: 'claude', projectPath: '/p', name: 'n' })).rejects.toThrow('boom');
+  });
+
+  it('streams with sbx exec -i -w PATH NAME ARGV', () => {
+    expect(provider.streamCommand({ name: 'claude-app', projectPath: '/home/me/My App', argv: ['claude', '-p', '--verbose'] })).toEqual({
+      command: 'sbx',
+      args: ['exec', '-i', '-w', '/home/me/My App', 'claude-app', 'claude', '-p', '--verbose'],
+    });
+  });
+
   it('copies a file with sbx cp SRC SANDBOX:DST', async () => {
     const calls: string[][] = [];
     const copying = new SbxSandboxProvider(async (args) => (calls.push(args), ''));
@@ -78,6 +118,32 @@ describe('SbxSandboxProvider', () => {
 
     expect(await listing.list()).toEqual([{ name: 'a', agent: 'claude', status: 'running', workspaces: [] }]);
     expect(calls).toEqual([['ls', '--json']]);
+  });
+
+  it('reports as cloned the sandbox whose repository holds its remote', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'sandy-list-'));
+    try {
+      mkdirSync(join(repo, '.git'));
+      writeFileSync(join(repo, '.git', 'config'), '[remote "sandbox-a"]\n\turl = x\n');
+      const entry = { agent: 'claude', status: 'running', workspaces: [repo] };
+      const listing = new SbxSandboxProvider(async () => JSON.stringify([{ name: 'a', ...entry }, { name: 'b', ...entry }]));
+
+      expect(await listing.list()).toEqual([{ name: 'a', ...entry, cloned: true }, { name: 'b', ...entry }]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('looks for a file with sbx exec NAME test -e PATH', async () => {
+    const calls: string[][] = [];
+    const having = new SbxSandboxProvider(async (args) => (calls.push(args), ''));
+    const lacking = new SbxSandboxProvider(async () => {
+      throw new Error('sbx exec failed: exit 1');
+    });
+
+    expect(await having.fileExists({ sandboxName: 'box', path: '/p/a b.ts' })).toBe(true);
+    expect(calls).toEqual([['exec', 'box', 'test', '-e', '/p/a b.ts']]);
+    expect(await lacking.fileExists({ sandboxName: 'box', path: '/p/a' })).toBe(false);
   });
 
   it('re-attaches with sbx run --name NAME', () => {
@@ -187,5 +253,43 @@ describe('SbxSandboxProvider', () => {
 
   it('signs in with sbx login', () => {
     expect(provider.signInCommand()).toEqual({ command: 'sbx', args: ['login'] });
+  });
+});
+
+// The real process runner, against a stand-in `sbx` script found first on PATH.
+describe.skipIf(process.platform === 'win32')('SbxSandboxProvider running sbx', () => {
+  const path = process.env['PATH'];
+  let dir: string;
+  const request = { agent: 'codex', projectPath: '/p', name: 'n' };
+  const fakeSbx = (script: string): void => {
+    writeFileSync(join(dir, 'sbx'), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(dir, 'sbx'), 0o755);
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sandy-sbx-'));
+    process.env['PATH'] = `${dir}${delimiter}${path}`;
+  });
+  afterEach(() => {
+    process.env['PATH'] = path;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reports each line of stdout and stderr, without colors or carriage returns', async () => {
+    fakeSbx(`printf '\\033[32mpulling\\033[0m\\r50%%\\n' >&2; echo sandbox-id`);
+    const lines: string[] = [];
+    await new SbxSandboxProvider().prepare(request, { onOutput: (line) => lines.push(line) });
+    expect(lines.sort()).toEqual(['50%', 'pulling', 'sandbox-id']);
+  });
+
+  it('fails at once when sbx asks a question, instead of waiting for an answer', async () => {
+    fakeSbx(`printf 'Continue? [y/N] ' >&2; read answer || { echo 'no answer' >&2; exit 1; }`);
+    await expect(new SbxSandboxProvider().prepare(request)).rejects.toThrow('no answer');
+  });
+
+  it('stops sbx when the launch is cancelled', async () => {
+    fakeSbx('echo started; exec sleep 30');
+    const controller = new AbortController();
+    await expect(new SbxSandboxProvider().prepare(request, { signal: controller.signal, onOutput: () => controller.abort() })).rejects.toThrow('sbx run failed');
   });
 });

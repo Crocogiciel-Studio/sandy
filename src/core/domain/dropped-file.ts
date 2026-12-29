@@ -1,6 +1,6 @@
 const SEPARATORS = /[\\/]+/;
 
-// Whether a host file already lives in the workspace, which the sandbox mounts at the same path.
+// Whether a host file lives in the project folder, which the sandbox has at the same path, mounted or cloned.
 // Compares separator-normalised, case-sensitive paths.
 export function isInsideProject(projectPath: string, filePath: string): boolean {
   const project = segments(projectPath);
