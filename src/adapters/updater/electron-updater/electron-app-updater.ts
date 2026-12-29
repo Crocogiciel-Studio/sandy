@@ -60,7 +60,11 @@ export class ElectronAppUpdater implements AppUpdater {
   constructor(private readonly handover: Handover) {}
 
   async check(): Promise<string | undefined> {
-    const result = await answerInTime(this.updater().checkForUpdates()).catch((error: unknown) => Promise.reject(readable(error)));
+    const result = await answerInTime(this.updater().checkForUpdates()).catch((error: unknown) => {
+      // The library hands its pending check to every later one: after a silent server, they would all fail too.
+      Object.assign(this.updater(), { checkForUpdatesPromise: null });
+      throw readable(error);
+    });
     // Null when this kind of install cannot be updated, e.g. a Linux folder that is neither AppImage nor deb.
     if (!result) throw new Error(NOT_INSTALLED);
     this.found = result.isUpdateAvailable;
@@ -162,6 +166,8 @@ export class ElectronAppUpdater implements AppUpdater {
       this.library = electronUpdater.autoUpdater;
       this.library.autoDownload = false;
       this.library.autoInstallOnAppQuit = false;
+      // Partial downloads cannot be cancelled: a silent server would hold them for ever.
+      this.library.disableDifferentialDownload = true;
       // It also logs its `error` events there, so they never go unhandled.
       this.library.logger = { info: log, warn: log, error: log };
     }

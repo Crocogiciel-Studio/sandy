@@ -43,7 +43,7 @@ status: done
 > Publier ce que l'updater lit
 
 1. Un seul job macOS, `--mac --arm64 --x64`.
-2. Joindre `latest*.yml` et `*.blockmap` ; avant `gh release create`, exiger `latest.yml`, `latest-mac.yml`, `latest-linux.yml` et `latest-linux-arm64.yml`.
+2. Joindre `latest*.yml` ; avant `gh release create`, exiger `latest.yml`, `latest-mac.yml`, `latest-linux.yml` et `latest-linux-arm64.yml`.
 
 ### `2)` Essai sur Mac
 
