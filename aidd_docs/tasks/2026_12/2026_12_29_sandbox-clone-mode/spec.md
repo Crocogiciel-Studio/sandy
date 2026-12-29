@@ -15,7 +15,7 @@ L'utilisateur choisit, à la création d'une sandbox, si l'agent travaille direc
 - Le mode est fixé à la création : rouvrir une sandbox garde le sien, quel que soit le réglage.
 - `sbx` reste la source de vérité : sandy ne mémorise pas le mode d'une sandbox, et reconnaît aussi celles créées hors de sandy.
 - Un clone refusé par `sbx` (dossier hors dépôt Git, worktree) montre son erreur ; jamais de repli silencieux sur le montage.
-- Une sandbox clonée se reconnaît sur la page projet, et sa suppression prévient que les commits ni poussés ni récupérés seront perdus.
+- Une sandbox clonée se reconnaît sur la page projet, et sa suppression prévient que le travail ni poussé ni récupéré, modifications non commitées comprises, sera perdu.
 - Un fichier du projet glissé dans une session clonée arrive à l'agent par un chemin qui existe dans la sandbox.
 - Interface en anglais, tokens du thème uniquement.
 

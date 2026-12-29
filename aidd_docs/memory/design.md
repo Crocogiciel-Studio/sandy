@@ -39,7 +39,7 @@
 - Le terminal occupe la zone principale ; son filet est la frontière de sandbox (`--isolated` en cours, `--line` terminée).
 - Actions (fermer, arrêter, supprimer) visibles au survol ou au focus clavier seulement. Pas de cartes ni de dégradés.
 - Styles en classes dans `app.css`, pas d'inline. Vocabulaire de l'utilisateur, pas celui de `sbx`.
-- Le workspace (Mounted ou Cloned) se choisit dans « New sandbox », avec l'explication du mode choisi, et ne change plus. Une sandbox clonée porte « cloned » à côté de son agent sur la page projet, et sa suppression prévient que les commits ni poussés ni récupérés seront perdus.
+- Le workspace (Mounted ou Cloned) se choisit dans « New sandbox », avec l'explication du mode choisi, et ne change plus. Une sandbox clonée porte « cloned » à côté de son agent sur la page projet, et sa suppression prévient que le travail ni poussé ni récupéré, modifications non commitées comprises, sera perdu.
 - La vue (Terminal ou Formatted) se choisit au lancement et ne change plus ; Formatted n'est proposé que pour les agents qui ont un protocole (Claude, Codex).
 - Réglages : lien « Settings » en bas de la sidebar, page dans la zone principale (notifications desktop, vue par défaut, workspace par défaut des nouvelles sandboxes, domaines ignorés par sandbox avec « Warn again »).
 - À venir : palette `⌘K`.

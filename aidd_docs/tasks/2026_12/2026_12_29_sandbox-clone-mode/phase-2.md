@@ -75,7 +75,7 @@ status: done
 > Visible, and never deleted without knowing what is lost.
 
 1. Show « cloned » next to the agent in `ProjectPage.tsx`.
-2. Put the confirmation text in `delete-warning.ts` and add, for a clone, that commits neither pushed nor fetched will be lost.
+2. Put the confirmation text in `delete-warning.ts` and add, for a clone, that work neither pushed nor fetched, uncommitted changes included, will be lost.
 
 ### `3)` Document
 
