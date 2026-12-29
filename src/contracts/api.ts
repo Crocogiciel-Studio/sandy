@@ -159,8 +159,11 @@ export const RELEASES_URL = 'https://github.com/Crocogiciel-Studio/sandy/release
 
 export interface UpdateApi {
   state(): Promise<UpdateInfo>;
-  // The result comes through onChange.
+  // These three tell their progress and result through onChange.
   check(): Promise<void>;
+  download(): Promise<void>;
+  // Quits to install; asks first when sessions are running, since they end.
+  install(): Promise<void>;
   // Opens RELEASES_URL in the browser.
   openReleases(): Promise<void>;
   onChange(listener: (state: UpdateState) => void): () => void;

@@ -1,9 +1,10 @@
-import { appendFile } from 'node:fs';
+import { appendFile, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from 'electron';
 // CommonJS, with `autoUpdater` behind a getter: a named import would crash the app at launch.
-import electronUpdater, { type AppUpdater as LibraryUpdater } from 'electron-updater';
+import electronUpdater, { type AppUpdater as LibraryUpdater, type ProgressInfo, type UpdateDownloadedEvent } from 'electron-updater';
 import type { AppUpdater } from '../../../core/ports/app-updater';
+import { bundleOf, prepareSwap, stageUpdate, startSwap } from './mac-app-swap';
 
 const NOT_INSTALLED = 'Updates only work in an installed Sandy.';
 
@@ -14,12 +15,27 @@ function readable(error: unknown): Error {
   return new Error(String(message ?? error).split('\n')[0]);
 }
 
+const logFile = (): string => join(app.getPath('userData'), 'update.log');
+
+// Holds the version being installed, from just before the install until sandy next loads its window.
+const signalFile = (): string => join(app.getPath('userData'), 'installing-update');
+
 function log(message: unknown): void {
-  appendFile(join(app.getPath('userData'), 'update.log'), `${new Date().toISOString()} ${String(message)}\n`, () => undefined);
+  appendFile(logFile(), `${new Date().toISOString()} ${String(message)}\n`, () => undefined);
+}
+
+// How the app steps aside for its installer, and comes back when the install fails before it has quit.
+export interface Handover {
+  begin(): void;
+  abort(): void;
 }
 
 export class ElectronAppUpdater implements AppUpdater {
   private library?: LibraryUpdater;
+  // The library downloads what its last check found.
+  private found = false;
+
+  constructor(private readonly handover: Handover) {}
 
   async check(): Promise<string | undefined> {
     const result = await this.updater()
@@ -27,7 +43,70 @@ export class ElectronAppUpdater implements AppUpdater {
       .catch((error: unknown) => Promise.reject(readable(error)));
     // Null when this kind of install cannot be updated, e.g. a Linux folder that is neither AppImage nor deb.
     if (!result) throw new Error(NOT_INSTALLED);
+    this.found = result.isUpdateAvailable;
     return result.isUpdateAvailable ? result.updateInfo.version : undefined;
+  }
+
+  async download(onProgress: (percent: number) => void): Promise<string> {
+    const updater = this.updater();
+    const bundle = process.platform === 'darwin' ? bundleOf(process.execPath) : undefined;
+    if (bundle) await prepareSwap(bundle);
+    // Trying again an install that failed in an earlier launch: nothing was checked in this one.
+    if (!this.found && (await this.check()) === undefined) throw new Error('No newer version was found.');
+    let downloaded: UpdateDownloadedEvent | undefined;
+    const onDownloaded = (event: UpdateDownloadedEvent): void => void (downloaded = event);
+    const onPercent = ({ percent }: ProgressInfo): void => onProgress(percent);
+    updater.on('update-downloaded', onDownloaded).on('download-progress', onPercent);
+    try {
+      // Verifies the sha512 published with the release.
+      await updater.downloadUpdate();
+      if (!downloaded) throw new Error('The download did not complete.');
+      if (bundle) await stageUpdate(downloaded.downloadedFile, bundle, downloaded.version);
+      return downloaded.version;
+    } catch (error) {
+      log(error);
+      throw readable(error);
+    } finally {
+      updater.off('update-downloaded', onDownloaded).off('download-progress', onPercent);
+    }
+  }
+
+  async install(version: string): Promise<void> {
+    writeFileSync(signalFile(), version);
+    this.handover.begin();
+    try {
+      if (process.platform === 'darwin') {
+        const script = join(process.resourcesPath, 'swap-mac-app.sh');
+        await startSwap({ script, bundle: bundleOf(process.execPath), signalFile: signalFile(), logFile: logFile() });
+        app.quit();
+      } else this.runInstaller();
+    } catch (error) {
+      log(error);
+      rmSync(signalFile(), { force: true });
+      this.handover.abort();
+      throw readable(error);
+    }
+  }
+
+  takeInstallTarget(): string | undefined {
+    try {
+      const version = readFileSync(signalFile(), 'utf8');
+      rmSync(signalFile());
+      return version;
+    } catch {
+      return undefined;
+    }
+  }
+
+  // The library installs synchronously and tells a failure only through its `error` event.
+  private runInstaller(): void {
+    const updater = this.updater();
+    let failure: Error | undefined;
+    const onError = (error: Error): void => void (failure = error);
+    updater.on('error', onError);
+    updater.quitAndInstall(true, true);
+    updater.off('error', onError);
+    if (failure) throw failure;
   }
 
   // Reading `autoUpdater` builds it: only in a packaged app, never in development.

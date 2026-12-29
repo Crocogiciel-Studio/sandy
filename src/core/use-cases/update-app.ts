@@ -35,6 +35,38 @@ export class UpdateApp {
     await this.checking;
   }
 
+  async download(): Promise<void> {
+    if (this.current.status !== 'available' && this.current.status !== 'failed') return;
+    const { version } = this.current;
+    if (version === undefined) return;
+    const progress = (percent: number): void => this.set({ status: 'downloading', version, percent });
+    progress(0);
+    try {
+      this.set({ status: 'ready', version: await this.updater.download(progress) });
+    } catch (error) {
+      this.set({ status: 'failed', message: messageOf(error), version });
+    }
+  }
+
+  // `stopSessions` resolves false when the user would rather keep them: the update then stays ready.
+  async install(stopSessions: () => Promise<boolean>): Promise<void> {
+    if (this.current.status !== 'ready') return;
+    const { version } = this.current;
+    this.set({ status: 'installing', version });
+    try {
+      if (await stopSessions()) await this.updater.install(version);
+      else this.set({ status: 'ready', version });
+    } catch (error) {
+      this.set({ status: 'failed', message: messageOf(error), version });
+    }
+  }
+
+  // Called once sandy is up: another version than the one last installed means that install failed.
+  confirmLaunch(appVersion: string): void {
+    const version = this.updater.takeInstallTarget();
+    if (version !== undefined && version !== appVersion) this.set({ status: 'failed', message: 'The new version could not be installed.', version });
+  }
+
   private async search(): Promise<void> {
     let found: UpdateState;
     try {

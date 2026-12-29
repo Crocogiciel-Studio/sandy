@@ -25,6 +25,10 @@ publish:
 # No paid certificate yet: ad-hoc signature on macOS (required to launch on Apple silicon), none on Windows.
 # Hardened runtime stays off: with an ad-hoc signature it rejects Electron's pre-signed frameworks.
 mac:
+  # Copied out of the app and run by sh to replace it: it must sit outside the asar.
+  extraResources:
+    - from: build/swap-mac-app.sh
+      to: swap-mac-app.sh
   target: [dmg, zip]
   identity: '-'
   hardenedRuntime: false

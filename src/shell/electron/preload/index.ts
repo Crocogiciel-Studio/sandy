@@ -62,6 +62,8 @@ const api: SandyApi = {
   update: {
     state: () => ipcRenderer.invoke('update:state'),
     check: () => ipcRenderer.invoke('update:check'),
+    download: () => ipcRenderer.invoke('update:download'),
+    install: () => ipcRenderer.invoke('update:install'),
     openReleases: () => ipcRenderer.invoke('update:open-releases'),
     onChange: (listener) => subscribe('update:changed', listener),
   },

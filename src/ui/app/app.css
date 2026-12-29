@@ -760,14 +760,14 @@ h2 {
   gap: 8px;
 }
 
-.update-row button {
-  border-color: var(--line);
+.update-actions {
+  display: flex;
+  gap: 8px;
 }
 
-.link {
-  padding: 0 4px;
-  color: var(--text);
-  text-decoration: underline;
+.update-row button,
+.update-actions button {
+  border-color: var(--line);
 }
 
 .ignored-host {

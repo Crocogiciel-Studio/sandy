@@ -14,6 +14,9 @@ function setup(fake: Partial<AppUpdater> = {}, automatic = true) {
       calls.push('check');
       return '1.5.0';
     },
+    download: async () => '1.5.0',
+    install: async () => void calls.push('install'),
+    takeInstallTarget: () => undefined,
     ...fake,
   };
   const seen: UpdateState[] = [];
@@ -81,5 +84,120 @@ describe('UpdateApp.check', () => {
     await Promise.all([automatic, manual]);
     expect(checks).toBe(1);
     expect(app.state).toEqual({ status: 'failed', message: 'offline' });
+  });
+});
+
+describe('UpdateApp.download', () => {
+  it('shows the progress, then the version ready to install', async () => {
+    const { app, seen } = setup({
+      download: async (onProgress) => {
+        onProgress(40);
+        return '1.5.0';
+      },
+    });
+    await app.check({ manual: false });
+    await app.download();
+    expect(seen.slice(1)).toEqual([
+      { status: 'downloading', version: '1.5.0', percent: 0 },
+      { status: 'downloading', version: '1.5.0', percent: 40 },
+      { status: 'ready', version: '1.5.0' },
+    ]);
+  });
+
+  it('never gets ready when the download is refused, and can be tried again', async () => {
+    const { app, updater } = setup({ download: () => Promise.reject(new Error('damaged')) });
+    await app.check({ manual: false });
+    await app.download();
+    expect(app.state).toEqual({ status: 'failed', message: 'damaged', version: '1.5.0' });
+    updater.download = async () => '1.6.0';
+    await app.download();
+    expect(app.state).toEqual({ status: 'ready', version: '1.6.0' });
+  });
+
+  it('does nothing without a known version', async () => {
+    const { app, seen } = setup();
+    await app.download();
+    expect(seen).toEqual([]);
+  });
+
+  it('is not disturbed by a check, running or done', async () => {
+    let finish = (): void => undefined;
+    const { app, calls } = setup({ download: () => new Promise((resolve) => (finish = () => resolve('1.5.0'))) });
+    await app.check({ manual: false });
+    const download = app.download();
+    await app.check({ manual: true });
+    expect(app.state.status).toBe('downloading');
+    finish();
+    await download;
+    await app.check({ manual: true });
+    expect(app.state.status).toBe('ready');
+    expect(calls).toEqual(['check']);
+  });
+
+  it('is not disturbed by an automatic check that ends after it started', async () => {
+    const { app, updater } = setup({ download: () => new Promise(() => undefined) });
+    await app.check({ manual: false });
+    let answer = (): void => undefined;
+    updater.check = () => new Promise((resolve) => (answer = () => resolve(undefined)));
+    const late = app.check({ manual: false });
+    void app.download();
+    answer();
+    await late;
+    expect(app.state.status).toBe('downloading');
+  });
+});
+
+describe('UpdateApp.install', () => {
+  async function ready(fake: Partial<AppUpdater> = {}) {
+    const all = setup(fake);
+    await all.app.check({ manual: false });
+    await all.app.download();
+    all.calls.length = 0;
+    return all;
+  }
+
+  it('stops the sessions before installing', async () => {
+    const { app, calls } = await ready();
+    await app.install(async () => {
+      calls.push('stop');
+      return true;
+    });
+    expect(calls).toEqual(['stop', 'install']);
+    expect(app.state).toEqual({ status: 'installing', version: '1.5.0' });
+  });
+
+  it('stays ready when the user keeps the sessions', async () => {
+    const { app, calls } = await ready();
+    await app.install(async () => false);
+    expect(calls).toEqual([]);
+    expect(app.state).toEqual({ status: 'ready', version: '1.5.0' });
+  });
+
+  it('says that the install failed', async () => {
+    const { app } = await ready({ install: () => Promise.reject(new Error('refused')) });
+    await app.install(async () => true);
+    expect(app.state).toEqual({ status: 'failed', message: 'refused', version: '1.5.0' });
+  });
+
+  it('installs nothing that is not ready', async () => {
+    const { app, calls } = setup();
+    await app.install(async () => true);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('UpdateApp.confirmLaunch', () => {
+  it('says nothing after a normal launch or a successful update', () => {
+    const { app, updater, seen } = setup();
+    app.confirmLaunch('1.4.0');
+    updater.takeInstallTarget = () => '1.5.0';
+    app.confirmLaunch('1.5.0');
+    expect(seen).toEqual([]);
+  });
+
+  it('reports an update that left the previous version in place', () => {
+    const { app } = setup({ takeInstallTarget: () => '1.5.0' });
+    app.confirmLaunch('1.4.0');
+    expect(app.state).toMatchObject({ status: 'failed', version: '1.5.0' });
   });
 });

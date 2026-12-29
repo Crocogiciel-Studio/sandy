@@ -349,7 +349,23 @@ describe('pty-host server', () => {
 
       await waitFor(() => (closed.value ? true : undefined));
     });
-  
+
+    it('has stopped the host and its sessions once stopHost resolves', async () => {
+      const { paths, closed } = await start();
+      const direct = await client(paths);
+      direct.connection.send(open('a'));
+      await waitFor(() => direct.messages.find((m) => m.type === 'opened'));
+      const terminal = new NodePtyTerminal('unused', paths);
+      await terminal.inspectHost();
+      await terminal.list();
+      expect(terminal.runningCount()).toBe(1);
+
+      await terminal.stopHost();
+
+      expect(closed.value).toBe(true);
+      expect(terminal.runningCount()).toBe(0);
+    });
+
     it('forwards the output of a listed session only once it is attached', async () => {
       const { paths } = await start();
       const direct = await client(paths);

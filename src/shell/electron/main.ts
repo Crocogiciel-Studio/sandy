@@ -8,7 +8,7 @@ import { registerSbxIpc } from './ipc/sbx';
 import { registerSessionIpc } from './ipc/session';
 import { registerTerminalIpc } from './ipc/terminal';
 import { hostPaths } from '../../pty-host/paths';
-import { quitChoice, quitPrompt, type QuitChoice } from './quit-guard';
+import { quitChoice, quitPrompt, updatePrompt, type QuitChoice } from './quit-guard';
 import { adoptLoginPath } from './login-path';
 import { isWebLink } from './web-link';
 import { registerPreferencesIpc } from './ipc/preferences';
@@ -18,13 +18,13 @@ import { claudeStream } from '../../adapters/agent-protocol/claude/claude-stream
 import { codexAppServer } from '../../adapters/agent-protocol/codex/codex-app-server';
 import { registerFeedIpc } from './ipc/feed';
 import { registerUpdateIpc } from './ipc/update';
-import { ElectronAppUpdater } from '../../adapters/updater/electron-updater/electron-app-updater';
+import { ElectronAppUpdater, type Handover } from '../../adapters/updater/electron-updater/electron-app-updater';
 
 
 // Set once quitting is decided: until then closing the window only hides it.
 let quitting = false;
 
-function createWindow(): void {
+function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -63,6 +63,7 @@ function createWindow(): void {
   } else {
     void window.loadFile(join(import.meta.dirname, '../renderer/index.html'));
   }
+  return window;
 }
 
 function showWindow(): void {
@@ -119,8 +120,8 @@ async function start(): Promise<void> {
   registerSbxIpc({ sandbox, terminal });
   registerSessionIpc({ sandbox, terminal, protocols, feed, preferences, traceLaunch });
   registerNotificationIpc(showWindow, preferences);
-  registerUpdateIpc({ updater: new ElectronAppUpdater(), preferences });
-  createWindow();
+  const update = registerUpdateIpc({ updater: new ElectronAppUpdater(handover), preferences, stopSessions: () => stopSessionsToUpdate(terminal) });
+  createWindow().webContents.once('did-finish-load', () => update.confirmLaunch(app.getVersion()));
   if (process.platform !== 'darwin') createTray(showWindow);
 
   app.on('before-quit', (event) => {
@@ -140,6 +141,26 @@ async function start(): Promise<void> {
   });
 
   app.on('activate', showWindow);
+}
+
+// The new version may start before this one has quit: it needs the lock. A failed install takes everything back.
+const handover: Handover = {
+  begin: () => {
+    quitting = true;
+    app.releaseSingleInstanceLock();
+  },
+  abort: () => {
+    quitting = false;
+    app.requestSingleInstanceLock();
+  },
+};
+
+// False when the user would rather keep the sessions.
+async function stopSessionsToUpdate(terminal: NodePtyTerminal): Promise<boolean> {
+  const prompt = updatePrompt(terminal.runningCount());
+  if (prompt && (await dialog.showMessageBox({ type: 'warning', ...prompt })).response !== 0) return false;
+  await terminal.stopHost();
+  return true;
 }
 
 // An update can leave the previous version's host running, with sessions this version cannot drive.
