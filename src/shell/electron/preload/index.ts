@@ -54,9 +54,16 @@ const api: SandyApi = {
   preferences: {
     get: () => ipcRenderer.invoke('preferences:get'),
     setNotifications: (enabled) => ipcRenderer.invoke('preferences:set-notifications', enabled),
+    setCheckForUpdates: (enabled) => ipcRenderer.invoke('preferences:set-check-for-updates', enabled),
     unignoreHost: (sandbox, host) => ipcRenderer.invoke('preferences:unignore-host', sandbox, host),
     setDefaultView: (view) => ipcRenderer.invoke('preferences:set-default-view', view),
     setDefaultWorkspace: (mode) => ipcRenderer.invoke('preferences:set-default-workspace', mode),
+  },
+  update: {
+    state: () => ipcRenderer.invoke('update:state'),
+    check: () => ipcRenderer.invoke('update:check'),
+    openReleases: () => ipcRenderer.invoke('update:open-releases'),
+    onChange: (listener) => subscribe('update:changed', listener),
   },
   files: {
     pathsFor: (files) => files.map((file) => webUtils.getPathForFile(file)).filter((path) => path !== ''),

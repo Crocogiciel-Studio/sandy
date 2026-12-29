@@ -7,6 +7,7 @@ export interface SandyApi {
   notification: NotificationApi;
   preferences: PreferencesApi;
   feed: FeedApi;
+  update: UpdateApi;
 }
 
 export interface TerminalApi {
@@ -123,15 +124,46 @@ export interface Preferences {
   defaultView: SessionView;
   // What a new sandbox works on unless chosen otherwise at launch.
   defaultWorkspace: WorkspaceMode;
+  checkForUpdates: boolean;
 }
 
 export interface PreferencesApi {
   get(): Promise<Preferences>;
   setNotifications(enabled: boolean): Promise<Preferences>;
+  setCheckForUpdates(enabled: boolean): Promise<Preferences>;
   // Warns again about a host ignored for a sandbox.
   unignoreHost(sandbox: string, host: string): Promise<Preferences>;
   setDefaultView(view: SessionView): Promise<Preferences>;
   setDefaultWorkspace(mode: WorkspaceMode): Promise<Preferences>;
+}
+
+// `version` is always the newer one. A failure without a version is a check that failed.
+export type UpdateState =
+  | { status: 'idle' }
+  | { status: 'checking' }
+  | { status: 'up-to-date' }
+  | { status: 'available'; version: string }
+  | { status: 'downloading'; version: string; percent: number }
+  | { status: 'ready'; version: string }
+  | { status: 'installing'; version: string }
+  | { status: 'failed'; message: string; version?: string };
+
+export interface UpdateInfo {
+  // The running version.
+  appVersion: string;
+  state: UpdateState;
+}
+
+// Where every version can be downloaded. The shell opens this fixed address; the renderer never supplies one.
+export const RELEASES_URL = 'https://github.com/Crocogiciel-Studio/sandy/releases/latest';
+
+export interface UpdateApi {
+  state(): Promise<UpdateInfo>;
+  // The result comes through onChange.
+  check(): Promise<void>;
+  // Opens RELEASES_URL in the browser.
+  openReleases(): Promise<void>;
+  onChange(listener: (state: UpdateState) => void): () => void;
 }
 
 export interface FilesApi {

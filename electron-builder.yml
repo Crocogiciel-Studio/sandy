@@ -17,6 +17,11 @@ extraResources:
 npmRebuild: false
 asarUnpack:
   - node_modules/node-pty/**
+# Where the app looks for a newer version (written into the package); the release workflow uploads the files.
+publish:
+  provider: github
+  owner: Crocogiciel-Studio
+  repo: sandy
 # No paid certificate yet: ad-hoc signature on macOS (required to launch on Apple silicon), none on Windows.
 # Hardened runtime stays off: with an ad-hoc signature it rejects Electron's pre-signed frameworks.
 mac:

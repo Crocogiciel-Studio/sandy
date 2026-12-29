@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { SandboxSummary } from '../../../contracts/api';
+import { UpdateNotice } from '../update/UpdateNotice';
 import { projectState, projectViewId, type Project } from './projects';
 import { PROVISIONAL_HINT, STATE_TEXT, displayName, isProvisional, sessionState, type OpenSession } from './session-state';
 
@@ -142,6 +143,7 @@ export function Sidebar({ signedIn, projects, error, active, newSessionId, setti
           {error}
         </p>
       )}
+      <UpdateNotice onOpenSettings={() => onSelect(settingsId)} />
       <button type="button" className="settings-link" aria-current={active === settingsId} onClick={() => onSelect(settingsId)}>
         Settings
       </button>

@@ -17,6 +17,8 @@ import { createTray } from './tray';
 import { claudeStream } from '../../adapters/agent-protocol/claude/claude-stream';
 import { codexAppServer } from '../../adapters/agent-protocol/codex/codex-app-server';
 import { registerFeedIpc } from './ipc/feed';
+import { registerUpdateIpc } from './ipc/update';
+import { ElectronAppUpdater } from '../../adapters/updater/electron-updater/electron-app-updater';
 
 
 // Set once quitting is decided: until then closing the window only hides it.
@@ -117,6 +119,7 @@ async function start(): Promise<void> {
   registerSbxIpc({ sandbox, terminal });
   registerSessionIpc({ sandbox, terminal, protocols, feed, preferences, traceLaunch });
   registerNotificationIpc(showWindow, preferences);
+  registerUpdateIpc({ updater: new ElectronAppUpdater(), preferences });
   createWindow();
   if (process.platform !== 'darwin') createTray(showWindow);
 

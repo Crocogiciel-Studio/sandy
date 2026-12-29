@@ -1,6 +1,6 @@
 ---
 objective: "Une app sandy packagée détecte, télécharge, vérifie et installe la dernière release sur macOS, Windows et Linux, avec l'accord de l'utilisateur."
-status: pending
+status: in-progress
 ---
 
 # Plan: Mise à jour de sandy depuis l'app

@@ -645,6 +645,21 @@ h2 {
   color: var(--danger);
 }
 
+.update-notice {
+  margin-top: auto;
+  text-align: left;
+  font-weight: 500;
+}
+
+.update-notice:hover {
+  background: var(--bg);
+}
+
+/* The notice takes over pushing the pair to the bottom. */
+.update-notice + .settings-link {
+  margin-top: 0;
+}
+
 .settings-link {
   margin-top: auto;
   text-align: left;
@@ -736,6 +751,23 @@ h2 {
 
 .setting input {
   margin-top: 3px;
+}
+
+.update-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.update-row button {
+  border-color: var(--line);
+}
+
+.link {
+  padding: 0 4px;
+  color: var(--text);
+  text-decoration: underline;
 }
 
 .ignored-host {
