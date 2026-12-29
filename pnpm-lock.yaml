@@ -15,8 +15,8 @@ importers:
         specifier: 5.3.1
         version: 5.3.1
       '@fontsource/instrument-sans':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.0
+        version: 6.0.0
       '@xterm/addon-fit':
         specifier: 0.11.0
         version: 0.11.0
@@ -256,8 +256,8 @@ packages:
   '@fontsource/commit-mono@5.3.1':
     resolution: {integrity: sha512-NKZnGWGsKk3mm53dTQLOCbIPMc2jzSWSvViMzW1YzzAFTBRWUNcS0WaFKU3oq6vq0WnSO86U4SSxNof2ZW7zCQ==}
 
-  '@fontsource/instrument-sans@5.3.1':
-    resolution: {integrity: sha512-7hsh0pFGn3jEAUkN5cxGUurdRQiUr/6RTdDbLMVpSk7Xj5gNnp2U81cwghtlzsb7cUJhZB5/ahVDzJhthaZcvg==}
+  '@fontsource/instrument-sans@6.0.0':
+    resolution: {integrity: sha512-5It9zpRdEV/Wajl2mVsX9aJtpxNJYbAnfTycJk6/I5lpE+V14A8ms9BLRYH9QgHUR2zXyCyP/WUrnkBylkKbtQ==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2480,7 +2480,7 @@ snapshots:
 
   '@fontsource/commit-mono@5.3.1': {}
 
-  '@fontsource/instrument-sans@5.3.1': {}
+  '@fontsource/instrument-sans@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
