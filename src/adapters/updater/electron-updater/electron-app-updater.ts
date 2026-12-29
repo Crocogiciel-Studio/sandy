@@ -1,4 +1,4 @@
-import { appendFile, copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFile, copyFileSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from 'electron';
 // CommonJS, with `autoUpdater` behind a getter: a named import would crash the app at launch.
@@ -104,13 +104,19 @@ export class ElectronAppUpdater implements AppUpdater {
     // It deletes the running AppImage before moving the new one in: keep a copy until that worked.
     const appImage = process.env['APPIMAGE'];
     const backup = `${appImage}.previous`;
-    if (appImage) copyFileSync(appImage, backup);
+    try {
+      if (appImage) copyFileSync(appImage, backup);
+    } catch (error) {
+      rmSync(backup, { force: true });
+      throw error;
+    }
     let failure: Error | undefined;
     const onError = (error: Error): void => void (failure = error);
     updater.on('error', onError);
     updater.quitAndInstall(true, true);
     updater.off('error', onError);
-    if (appImage && failure && !existsSync(appImage)) renameSync(backup, appImage);
+    // Whatever is there after a failure: a full disk leaves half of the new file in its place.
+    if (appImage && failure) renameSync(backup, appImage);
     else rmSync(backup, { force: true });
     if (failure) throw failure;
   }
