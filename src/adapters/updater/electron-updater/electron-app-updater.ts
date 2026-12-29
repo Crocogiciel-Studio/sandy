@@ -1,5 +1,6 @@
-import { appendFile, copyFileSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { accessSync, appendFile, constants, copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { CancellationToken } from 'builder-util-runtime';
 import { app } from 'electron';
 // CommonJS, with `autoUpdater` behind a getter: a named import would crash the app at launch.
 import electronUpdater, { type AppUpdater as LibraryUpdater, type ProgressInfo, type UpdateDownloadedEvent } from 'electron-updater';
@@ -13,6 +14,26 @@ function readable(error: unknown): Error {
   const { message, code } = error as Error & { code?: string };
   if (code === 'ERR_CHECKSUM_MISMATCH') return new Error('The downloaded file is damaged.');
   return new Error(String(message ?? error).split('\n')[0]);
+}
+
+// Electron's requests have no timeout of their own: without this, a silent server would hold the update for ever.
+const SILENCE_MS = 60_000;
+
+async function answerInTime<T>(request: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const silence = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('The update server does not answer.')), SILENCE_MS);
+  });
+  return Promise.race([request, silence]).finally(() => clearTimeout(timer));
+}
+
+// Checked before anything is downloaded, and so before any session is stopped.
+function assertReplaceable(appImage: string): void {
+  try {
+    accessSync(dirname(appImage), constants.W_OK);
+  } catch {
+    throw new Error('Sandy cannot replace itself where it is. Move it to a folder you can change, or download the new version.');
+  }
 }
 
 const logFile = (): string => join(app.getPath('userData'), 'update.log');
@@ -34,13 +55,12 @@ export class ElectronAppUpdater implements AppUpdater {
   private library?: LibraryUpdater;
   // The library downloads what its last check found.
   private found = false;
+  private downloadedFile = '';
 
   constructor(private readonly handover: Handover) {}
 
   async check(): Promise<string | undefined> {
-    const result = await this.updater()
-      .checkForUpdates()
-      .catch((error: unknown) => Promise.reject(readable(error)));
+    const result = await answerInTime(this.updater().checkForUpdates()).catch((error: unknown) => Promise.reject(readable(error)));
     // Null when this kind of install cannot be updated, e.g. a Linux folder that is neither AppImage nor deb.
     if (!result) throw new Error(NOT_INSTALLED);
     this.found = result.isUpdateAvailable;
@@ -51,22 +71,31 @@ export class ElectronAppUpdater implements AppUpdater {
     const updater = this.updater();
     const bundle = process.platform === 'darwin' ? bundleOf(process.execPath) : undefined;
     if (bundle) await prepareSwap(bundle);
+    if (process.env['APPIMAGE']) assertReplaceable(process.env['APPIMAGE']);
     // Trying again an install that failed in an earlier launch: nothing was checked in this one.
     if (!this.found && (await this.check()) === undefined) throw new Error('No newer version was found.');
     let downloaded: UpdateDownloadedEvent | undefined;
     const onDownloaded = (event: UpdateDownloadedEvent): void => void (downloaded = event);
-    const onPercent = ({ percent }: ProgressInfo): void => onProgress(percent);
+    const cancellation = new CancellationToken();
+    const silence = setTimeout(() => cancellation.cancel(), SILENCE_MS);
+    const onPercent = ({ percent }: ProgressInfo): void => {
+      silence.refresh();
+      onProgress(percent);
+    };
     updater.on('update-downloaded', onDownloaded).on('download-progress', onPercent);
     try {
       // Verifies the sha512 published with the release.
-      await updater.downloadUpdate();
+      await updater.downloadUpdate(cancellation);
+      clearTimeout(silence);
       if (!downloaded) throw new Error('The download did not complete.');
+      this.downloadedFile = downloaded.downloadedFile;
       if (bundle) await stageUpdate(downloaded.downloadedFile, bundle, downloaded.version);
       return downloaded.version;
     } catch (error) {
       log(error);
-      throw readable(error);
+      throw cancellation.cancelled ? new Error('The download stopped. Check your connection.') : readable(error);
     } finally {
+      clearTimeout(silence);
       updater.off('update-downloaded', onDownloaded).off('download-progress', onPercent);
     }
   }
@@ -110,14 +139,19 @@ export class ElectronAppUpdater implements AppUpdater {
       rmSync(backup, { force: true });
       throw error;
     }
+    // Where the library puts the new file when the name of the current one has a version.
+    const renamed = appImage && join(dirname(appImage), basename(this.downloadedFile));
+    const halfWritten = renamed && !existsSync(renamed) ? renamed : undefined;
     let failure: Error | undefined;
     const onError = (error: Error): void => void (failure = error);
     updater.on('error', onError);
     updater.quitAndInstall(true, true);
     updater.off('error', onError);
     // Whatever is there after a failure: a full disk leaves half of the new file in its place.
-    if (appImage && failure) renameSync(backup, appImage);
-    else rmSync(backup, { force: true });
+    if (appImage && failure) {
+      if (halfWritten) rmSync(halfWritten, { force: true });
+      renameSync(backup, appImage);
+    } else rmSync(backup, { force: true });
     if (failure) throw failure;
   }
 

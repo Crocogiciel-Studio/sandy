@@ -53,12 +53,20 @@ describe('UpdateApp.check', () => {
     expect(app.state).toEqual({ status: 'up-to-date' });
   });
 
-  it('keeps a shown failure through automatic checks', async () => {
+  it('keeps a failed update through automatic checks', async () => {
+    const { app } = setup({ download: offline });
+    await app.check({ manual: false });
+    await app.download();
+    await app.check({ manual: false });
+    expect(app.state).toEqual({ status: 'failed', message: 'offline', version: '1.5.0' });
+  });
+
+  it('still finds a new version on its own after a check that failed', async () => {
     const { app, updater } = setup({ check: offline });
     await app.check({ manual: true });
     updater.check = async () => '1.5.0';
     await app.check({ manual: false });
-    expect(app.state).toEqual({ status: 'failed', message: 'offline' });
+    expect(app.state).toEqual({ status: 'available', version: '1.5.0' });
   });
 
   it('checks only on demand once automatic checks are off', async () => {

@@ -66,7 +66,7 @@ status: done
 | Edge case    | Vérification auto hors ligne | aucun changement d'état visible | system |
 | Edge case    | Vérification manuelle hors ligne | état `failed` avec un message | system |
 | Edge case    | Vérification manuelle, déjà à jour | état `up-to-date` | system |
-| Edge case    | Vérification auto après un échec affiché | l'échec et son lien restent | system |
+| Edge case    | Vérification auto après l'échec d'une mise à jour | l'échec et son lien restent | system |
 | Edge case    | Préférence désactivée, tick automatique | aucune recherche ne part | system |
 | Edge case    | Vérification pendant un téléchargement ou une mise à jour prête | ignorée, l'état ne recule pas | system |
 | Edge case    | Fichier de préférences sans la nouvelle clé | vérification automatique active | system |
@@ -98,7 +98,7 @@ status: done
 
 1. `UpdateState` : `idle`, `checking`, `up-to-date`, `available`, `downloading`, `ready`, `installing`, `failed` ; version quand elle est connue.
 2. Port `AppUpdater` : `check()`, `download(onProgress)`, `install()`.
-3. `UpdateApp.check({ manual })` : un échec automatique revient à l'état précédent, un échec manuel passe à `failed`. Un check automatique ne remplace jamais `failed`. Un check ne chevauche ni un autre, ni un téléchargement, ni une mise à jour prête.
+3. `UpdateApp.check({ manual })` : un échec automatique revient à l'état précédent, un échec manuel passe à `failed`. Un check automatique ne remplace jamais l'échec d'une mise à jour (`failed` avec une version) ; après une recherche ratée, il continue. Un check ne chevauche ni un autre, ni un téléchargement, ni une mise à jour prête.
 
 ### `2)` Adapter de détection
 

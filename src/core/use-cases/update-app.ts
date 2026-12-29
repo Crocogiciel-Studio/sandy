@@ -87,7 +87,8 @@ export class UpdateApp {
       case 'installing':
         return false;
       case 'failed':
-        return manual;
+        // A failed update keeps its message and link; a check that failed must not stop the daily ones.
+        return manual || this.current.version === undefined;
       default:
         return true;
     }

@@ -39,9 +39,15 @@ package 0.0.1
 mv "$out"/0.0.1/mac*/Sandy.app "$out/apps/Sandy.app"
 
 # `out` is the build, not the source: building again makes it whole.
-if [ "${1:-}" = --broken ]; then echo 'process.exit(1);' > out/main/main.js; fi
+if [ "${1:-}" = --broken ]; then
+  trap 'pnpm build' EXIT
+  echo 'process.exit(1);' > out/main/main.js
+fi
 package 0.0.2
-if [ "${1:-}" = --broken ]; then pnpm build; fi
+if [ "${1:-}" = --broken ]; then
+  pnpm build
+  trap - EXIT
+fi
 if [ "${1:-}" = --tampered ]; then
   for zip in "$out"/0.0.2/*.zip; do printf x >> "$zip"; done
 fi
