@@ -25,6 +25,7 @@ import { removeSandbox, stopSandbox } from '../../../core/use-cases/manage-sandb
 import { startSession, type OpenedSession } from '../../../core/use-cases/start-session';
 import { ignoreHost, isHostIgnored } from '../../../core/domain/preferences';
 import { isSessionView, type SessionView } from '../../../core/domain/feed';
+import { isWorkspaceMode, type WorkspaceMode } from '../../../core/domain/workspace-mode';
 import type { FeedRegistry } from './feed';
 import type { PreferencesHolder } from './preferences';
 import { isSize } from './terminal';
@@ -34,6 +35,8 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 // A view the renderer asked for: missing means terminal, anything else is refused.
 const viewOf = (value: unknown): SessionView | undefined => (value === undefined ? 'terminal' : isSessionView(value) ? value : undefined);
+// Same for the workspace mode: missing means mounted.
+const workspaceOf = (value: unknown): WorkspaceMode | undefined => (value === undefined ? 'mounted' : isWorkspaceMode(value) ? value : undefined);
 
 export function registerSessionIpc(deps: {
   sandbox: SandboxProvider;
@@ -111,14 +114,15 @@ export function registerSessionIpc(deps: {
   ipcMain.handle('session:start', async (event, request: StartSessionRequest): Promise<StartSessionResult> => {
     const { agent, projectPath, cols, rows } = request;
     const view = viewOf(request.view);
-    if (!deps.sandbox.listAgents().includes(agent) || !isProjectDirectory(projectPath) || !isSize(cols) || !isSize(rows) || !view) {
+    const workspace = workspaceOf(request.workspace);
+    if (!deps.sandbox.listAgents().includes(agent) || !isProjectDirectory(projectPath) || !isSize(cols) || !isSize(rows) || !view || !workspace) {
       return { ok: false, message: 'Invalid session request.' };
     }
     try {
       // Every launch is a new sandbox: re-attaching an existing one is "new session" on its row.
       const suffix = randomUUID().slice(0, 6);
       const opened = await followed(event, request.launchId, `${agent} on ${projectPath}`, (progress) =>
-        startSession({ ...deps, progress }, { agent, projectPath, cols, rows, view, suffix }),
+        startSession({ ...deps, progress }, { agent, projectPath, cols, rows, view, workspace, suffix }),
       );
       track(opened, agent, sessionName(agent, projectPath, suffix), projectPath);
       return { ok: true, id: opened.id };

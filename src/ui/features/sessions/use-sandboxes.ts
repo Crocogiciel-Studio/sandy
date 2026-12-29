@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ActionResult, SandboxSummary } from '../../../contracts/api';
+import { deleteWarning } from './delete-warning';
 
 const messageOf = (reason: unknown): string => (reason instanceof Error ? reason.message : String(reason));
 
@@ -41,7 +42,7 @@ export function useSandboxes() {
   const stop = (sandbox: SandboxSummary): Promise<void> => act(sandbox, window.sandy.session.stopSandbox);
 
   function remove(sandbox: SandboxSummary): Promise<void> {
-    if (!window.confirm(`Permanently delete sandbox ${sandbox.name}? Its open sessions will be closed.`)) return Promise.resolve();
+    if (!window.confirm(deleteWarning(sandbox))) return Promise.resolve();
     return act(sandbox, window.sandy.session.removeSandbox);
   }
 

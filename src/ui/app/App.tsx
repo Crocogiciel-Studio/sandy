@@ -209,14 +209,14 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
     // Once, at startup: `open` is recreated on every render.
   }, []);
 
-  const launch = async ({ agent, projectPath, view }: LaunchRequest): Promise<void> => {
+  const launch = async ({ agent, projectPath, view, workspace }: LaunchRequest): Promise<void> => {
     const { session } = window.sandy;
     if (view === 'formatted') {
       // The form comes back with the same folder if the launch fails.
       setLaunchPath(projectPath);
-      await openFormatted(agent, projectPath, `New ${agent} sandbox`, (launchId) => session.start({ agent, projectPath, cols: FEED_COLS, rows: FEED_ROWS, view, launchId }));
+      await openFormatted(agent, projectPath, `New ${agent} sandbox`, (launchId) => session.start({ agent, projectPath, cols: FEED_COLS, rows: FEED_ROWS, view, workspace, launchId }));
     } else {
-      await open(agent, projectPath, connectTerminal((cols, rows) => session.start({ agent, projectPath, cols, rows })));
+      await open(agent, projectPath, connectTerminal((cols, rows) => session.start({ agent, projectPath, cols, rows, workspace })));
     }
   };
 

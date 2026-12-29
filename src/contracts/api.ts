@@ -65,6 +65,9 @@ export type AttachFeedResult = { ok: true; events: FeedEvent[]; truncated: boole
 // Mirrors of src/core/domain/feed.ts: the renderer imports only contracts.
 export type SessionView = 'terminal' | 'formatted';
 
+// Mirror of src/core/domain/workspace-mode.ts.
+export type WorkspaceMode = 'mounted' | 'cloned';
+
 export interface QuestionOption {
   label: string;
   description: string;
@@ -118,6 +121,8 @@ export interface Preferences {
   ignoredHosts: Readonly<Record<string, readonly string[]>>;
   // How a new session opens unless chosen otherwise at launch.
   defaultView: SessionView;
+  // What a new sandbox works on unless chosen otherwise at launch.
+  defaultWorkspace: WorkspaceMode;
 }
 
 export interface PreferencesApi {
@@ -126,6 +131,7 @@ export interface PreferencesApi {
   // Warns again about a host ignored for a sandbox.
   unignoreHost(sandbox: string, host: string): Promise<Preferences>;
   setDefaultView(view: SessionView): Promise<Preferences>;
+  setDefaultWorkspace(mode: WorkspaceMode): Promise<Preferences>;
 }
 
 export interface FilesApi {
@@ -140,6 +146,8 @@ export interface StartSessionRequest {
   rows: number;
   // Defaults to `terminal`; `formatted` opens a terminal anyway for an agent without a formatted view.
   view?: SessionView;
+  // Defaults to `mounted`; `cloned` works on a private Git clone of the project.
+  workspace?: WorkspaceMode;
   // Chosen by the caller, to follow or cancel the launch.
   launchId?: string;
 }
@@ -166,6 +174,8 @@ export interface SandboxSummary {
   status: string;
   workspaces: string[];
   lastUsedAt?: string;
+  // Set when it works on a private Git clone instead of the mounted folder.
+  cloned?: boolean;
 }
 
 export type ListSandboxesResult = { ok: true; sandboxes: SandboxSummary[] } | { ok: false; message: string };

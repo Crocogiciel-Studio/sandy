@@ -20,7 +20,7 @@
 | agent | la CLI de codage IA lancée par `sbx` (Claude Code, Codex, Gemini…) |
 | vue formatée | une session affichée comme un fil (messages, outils, diffs, demandes à boutons) tiré de la sortie structurée de l'agent, au lieu de son terminal |
 | kit | un ensemble préinstallé (framework, skills) appliqué à la création d'une sandbox |
-| drop | un fichier glissé dans une session : copié dans la sandbox, puis son chemin est transmis à l'agent |
+| drop | un fichier glissé dans une session : copié dans la sandbox s'il n'y est pas déjà (hors projet, ou absent du clone), puis son chemin est transmis à l'agent |
 | annotation | (v2) un commentaire attaché à un élément HTML ou une zone de l'aperçu, envoyé à l'agent dans un format fixe |
 
 ## Key features

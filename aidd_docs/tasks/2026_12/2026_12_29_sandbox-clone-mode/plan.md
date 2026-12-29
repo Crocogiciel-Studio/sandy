@@ -1,6 +1,6 @@
 ---
 objective: "A new sandbox runs on the mounted project folder or on a private Git clone, as chosen in the launch form, with a default in Settings."
-status: pending
+status: implemented
 ---
 
 # Plan: clone mode when creating a sandbox

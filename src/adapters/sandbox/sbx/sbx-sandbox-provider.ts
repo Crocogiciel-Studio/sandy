@@ -6,6 +6,7 @@ import type { PolicyLog } from '../../../core/domain/blocked-domain';
 import type { PrepareProgress, SandboxInfo, SandboxProvider, SessionCommand, SignInState } from '../../../core/ports/sandbox-provider';
 import { searchDirs } from '../../../pty-host/search-dirs';
 import { agentArgs } from './agent-hooks';
+import { hasCloneRemote } from './clone-remote';
 import { parseSignIn } from './sbx-diagnose';
 import { parseSandboxList } from './sbx-list';
 import { parsePolicyLog } from './sbx-policy-log';
@@ -50,6 +51,9 @@ const runSbx: RunSbx = (args, { timeoutMs = SBX_TIMEOUT_MS, onOutput, signal } =
     }
   });
 
+// sbx reads --clone when it creates the sandbox and ignores it on an existing one.
+const cloneArgs = (clone = false): string[] => (clone ? ['--clone'] : []);
+
 export class SbxSandboxProvider implements SandboxProvider {
   constructor(
     private readonly run: RunSbx = runSbx,
@@ -80,14 +84,17 @@ export class SbxSandboxProvider implements SandboxProvider {
     return agent === 'claude' ? this.claudeKits.flatMap((kit) => ['--kit', kit]) : [];
   }
 
-  sessionCommand({ agent, projectPath, name }: { agent: string; projectPath: string; name: string }): SessionCommand {
+  sessionCommand({ agent, projectPath, name, clone }: { agent: string; projectPath: string; name: string; clone?: boolean }): SessionCommand {
     // Kits go before agentArgs: its leading `--` hands everything after it to the agent.
-    return { command: 'sbx', args: ['run', agent, projectPath, '--name', name, ...this.kitArgs(agent), ...agentArgs(agent)] };
+    return { command: 'sbx', args: ['run', agent, projectPath, '--name', name, ...cloneArgs(clone), ...this.kitArgs(agent), ...agentArgs(agent)] };
   }
 
   // -d creates or restarts the sandbox and returns without an agent session.
-  async prepare({ agent, projectPath, name }: { agent: string; projectPath: string; name: string }, progress: PrepareProgress = {}): Promise<void> {
-    await this.run(['run', '-d', agent, projectPath, '--name', name, ...this.kitArgs(agent)], { timeoutMs: PREPARE_TIMEOUT_MS, ...progress });
+  async prepare(
+    { agent, projectPath, name, clone }: { agent: string; projectPath: string; name: string; clone?: boolean },
+    progress: PrepareProgress = {},
+  ): Promise<void> {
+    await this.run(['run', '-d', agent, projectPath, '--name', name, ...cloneArgs(clone), ...this.kitArgs(agent)], { timeoutMs: PREPARE_TIMEOUT_MS, ...progress });
   }
 
   // -i keeps stdin open without a TTY. sbx parses no flag after the sandbox name (v0.49.2 and v0.57.0), so argv needs no `--`.
@@ -140,7 +147,24 @@ export class SbxSandboxProvider implements SandboxProvider {
   }
 
   async list(): Promise<SandboxInfo[]> {
-    return parseSandboxList(await this.run(['ls', '--json']));
+    const sandboxes = parseSandboxList(await this.run(['ls', '--json']));
+    return Promise.all(
+      sandboxes.map(async (sandbox) => {
+        const projectPath = sandbox.workspaces[0];
+        return projectPath && (await this.isCloned({ name: sandbox.name, projectPath })) ? { ...sandbox, cloned: true } : sandbox;
+      }),
+    );
+  }
+
+  isCloned({ name, projectPath }: { name: string; projectPath: string }): Promise<boolean> {
+    return hasCloneRemote(name, projectPath);
+  }
+
+  fileExists({ sandboxName, path }: { sandboxName: string; path: string }): Promise<boolean> {
+    return this.run(['exec', sandboxName, 'test', '-e', path]).then(
+      () => true,
+      () => false,
+    );
   }
 
   // Names reach sbx only after use-case validation against `sbx ls`. rm -f skips sbx's own prompt: sandy asks first.

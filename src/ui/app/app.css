@@ -454,16 +454,21 @@ h2 {
   margin: 0;
 }
 
-.launch-views {
+.launch-choices {
   grid-column: 2 / -1;
   display: flex;
   gap: 16px;
 }
 
-.launch-views label {
+.launch-choices label {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.launch-hint {
+  grid-column: 2 / -1;
+  margin: -8px 0 0;
 }
 
 .launch input,

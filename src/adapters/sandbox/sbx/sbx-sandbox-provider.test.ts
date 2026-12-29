@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -62,6 +62,16 @@ describe('SbxSandboxProvider', () => {
     ]);
   });
 
+  it('creates on a clone with --clone, before the kits and the agent arguments', async () => {
+    const calls: string[][] = [];
+    const cloning = new SbxSandboxProvider(async (args) => (calls.push(args), ''), ['kit-a']);
+    const request = { agent: 'claude', projectPath: '/p', name: 'n', clone: true };
+
+    expect(cloning.sessionCommand(request).args.slice(0, 9)).toEqual(['run', 'claude', '/p', '--name', 'n', '--clone', '--kit', 'kit-a', '--']);
+    await cloning.prepare(request);
+    expect(calls).toEqual([['run', '-d', 'claude', '/p', '--name', 'n', '--clone', '--kit', 'kit-a']]);
+  });
+
   it('rejects prepare when sbx fails', async () => {
     const failing = new SbxSandboxProvider(async () => {
       throw new Error('sbx run failed: boom');
@@ -108,6 +118,32 @@ describe('SbxSandboxProvider', () => {
 
     expect(await listing.list()).toEqual([{ name: 'a', agent: 'claude', status: 'running', workspaces: [] }]);
     expect(calls).toEqual([['ls', '--json']]);
+  });
+
+  it('reports as cloned the sandbox whose repository holds its remote', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'sandy-list-'));
+    try {
+      mkdirSync(join(repo, '.git'));
+      writeFileSync(join(repo, '.git', 'config'), '[remote "sandbox-a"]\n\turl = x\n');
+      const entry = { agent: 'claude', status: 'running', workspaces: [repo] };
+      const listing = new SbxSandboxProvider(async () => JSON.stringify([{ name: 'a', ...entry }, { name: 'b', ...entry }]));
+
+      expect(await listing.list()).toEqual([{ name: 'a', ...entry, cloned: true }, { name: 'b', ...entry }]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('looks for a file with sbx exec NAME test -e PATH', async () => {
+    const calls: string[][] = [];
+    const having = new SbxSandboxProvider(async (args) => (calls.push(args), ''));
+    const lacking = new SbxSandboxProvider(async () => {
+      throw new Error('sbx exec failed: exit 1');
+    });
+
+    expect(await having.fileExists({ sandboxName: 'box', path: '/p/a b.ts' })).toBe(true);
+    expect(calls).toEqual([['exec', 'box', 'test', '-e', '/p/a b.ts']]);
+    expect(await lacking.fileExists({ sandboxName: 'box', path: '/p/a' })).toBe(false);
   });
 
   it('re-attaches with sbx run --name NAME', () => {

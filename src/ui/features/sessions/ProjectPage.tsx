@@ -62,7 +62,7 @@ export function ProjectPage({ project, sandboxes, active, onSelect, onClose, onA
             >
               <span className="dot" data-state={sandbox.status === 'running' ? 'idle' : 'ended'} aria-hidden="true" />
               <span className="row-label">{sandbox.name}</span>
-              <span className="row-state">{sandbox.agent}</span>
+              <span className="row-state">{sandbox.cloned ? `${sandbox.agent} · cloned` : sandbox.agent}</span>
             </button>
             <span className="actions">
               <button type="button" disabled={busy !== undefined || sandbox.workspaces.length === 0} onClick={() => void whileBusy(sandbox, () => onAttach(sandbox))}>

@@ -7,18 +7,21 @@ import { attachSession } from './attach-session';
 const existing: SandboxInfo = { name: 'claude-app', agent: 'claude', status: 'stopped', workspaces: ['/work/app'] };
 
 function setup(sandboxes: SandboxInfo[]) {
+  const prepared: Parameters<SandboxProvider['prepare']>[0][] = [];
   const opened: TerminalOptions[] = [];
   const sandbox: SandboxProvider = {
     listAgents: () => [],
     checkInstall: async () => ({ version: '0.49.2' }),
     checkSignIn: async () => 'signed-in' as const,
+    isCloned: async () => false,
+    fileExists: async () => false,
     signInCommand: () => ({ command: 'sbx', args: ['login'] }),
     list: async () => sandboxes,
     copyIn: async () => {},
     stop: async () => {},
     remove: async () => {},
     sessionCommand: () => ({ command: 'sbx', args: [] }),
-    prepare: async () => undefined,
+    prepare: async (request) => void prepared.push(request),
     streamCommand: ({ name, argv }) => ({ command: 'sbx', args: ['exec', '-i', name, ...argv] }),
     policyLog: async () => ({ allowed: [], blocked: [] }),
     allowHost: async () => {},
@@ -45,7 +48,7 @@ function setup(sandboxes: SandboxInfo[]) {
       conversationId: () => undefined,
     }),
   };
-  return { deps: { sandbox, terminal, protocols: [protocol] }, opened };
+  return { deps: { sandbox, terminal, protocols: [protocol] }, opened, prepared };
 }
 
 describe('attachSession', () => {
@@ -84,6 +87,14 @@ describe('attachSession', () => {
     await attachSession(deps, { name: 'claude-app', cols: 80, rows: 24, view: 'formatted', resumeId: 'conv-1' });
 
     expect(opened[0]).toMatchObject({ kind: 'pipe', args: ['exec', '-i', 'claude-app', 'claude', '--resume', 'conv-1'], meta: { view: 'formatted', resumeId: 'conv-1' } });
+  });
+
+  it('never asks for a clone, even for a cloned sandbox', async () => {
+    const { deps, prepared } = setup([{ ...existing, cloned: true }]);
+
+    await attachSession(deps, { name: 'claude-app', cols: 80, rows: 24, view: 'formatted' });
+
+    expect(prepared).toEqual([{ agent: 'claude', projectPath: '/work/app', name: 'claude-app', clone: false }]);
   });
 
   it('starts a new conversation when sandy knows none', async () => {

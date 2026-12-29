@@ -15,6 +15,8 @@ export interface SandboxInfo {
   status: string;
   workspaces: string[];
   lastUsedAt?: string;
+  // Set when it works on a private Git clone instead of the mounted workspace.
+  cloned?: boolean;
 }
 
 // Follows a long sandbox operation: each line it prints, and a way to give up on it.
@@ -35,9 +37,14 @@ export interface SandboxProvider {
   list(): Promise<SandboxInfo[]>;
   // Rejects when the copy fails.
   copyIn(request: { sandboxName: string; hostPath: string; sandboxPath: string }): Promise<void>;
-  sessionCommand(request: { agent: string; projectPath: string; name: string }): SessionCommand;
+  // Whether the sandbox works on a private Git clone of the project. Never rejects: any failure to find out reads as mounted.
+  isCloned(request: { name: string; projectPath: string }): Promise<boolean>;
+  // Never rejects: false also when sbx fails.
+  fileExists(request: { sandboxName: string; path: string }): Promise<boolean>;
+  // `clone`: creates the sandbox on a private Git clone of the project. Only for a new one; same for `prepare`.
+  sessionCommand(request: { agent: string; projectPath: string; name: string; clone?: boolean }): SessionCommand;
   // Creates the sandbox (kits included) or restarts it, without starting a session. Rejects when sbx fails or `signal` aborts.
-  prepare(request: { agent: string; projectPath: string; name: string }, progress?: PrepareProgress): Promise<void>;
+  prepare(request: { agent: string; projectPath: string; name: string; clone?: boolean }, progress?: PrepareProgress): Promise<void>;
   // Runs `argv` in a prepared sandbox, on plain pipes, from the project directory.
   streamCommand(request: { name: string; projectPath: string; argv: readonly string[] }): SessionCommand;
   // Both reject when sbx fails.

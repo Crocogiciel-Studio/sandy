@@ -8,6 +8,8 @@ const sandbox: SandboxProvider = {
   listAgents: () => ['claude'],
   checkInstall: async () => ({ version: '0.49.2' }),
   checkSignIn: async () => 'signed-in' as const,
+  isCloned: async () => false,
+  fileExists: async () => false,
   signInCommand: () => ({ command: 'sbx', args: ['login'] }),
   sessionCommand: ({ agent, projectPath, name }) => ({ command: 'sbx', args: ['run', agent, projectPath, '--name', name] }),
   prepare: async () => undefined,
@@ -71,6 +73,30 @@ describe('startSession', () => {
     await startSession({ sandbox, terminal, protocols: [] }, { agent: 'claude', projectPath: '/srv/app', cols: 80, rows: 24, view: 'terminal', suffix: 'ab12cd' });
 
     expect(opened[0]?.args.at(-1)).toMatch(/^claude-app-[0-9a-f]{6}-ab12cd$/);
+  });
+
+  it.each([
+    ['cloned', true],
+    ['mounted', false],
+    [undefined, false],
+  ] as const)('creates the sandbox with workspace %s in both views', async (workspace, clone) => {
+    const asked: unknown[] = [];
+    const provider: SandboxProvider = {
+      ...sandbox,
+      sessionCommand: (request) => (asked.push(request.clone), sandbox.sessionCommand(request)),
+      prepare: async (request) => void asked.push(request.clone),
+    };
+    const protocol: AgentProtocol = {
+      agent: 'claude',
+      open: () => ({ args: () => [], initialLines: () => [], decode: () => [], encode: () => [], conversationId: () => undefined }),
+    };
+    const deps = { sandbox: provider, terminal: fakeTerminal(async () => 'id'), protocols: [protocol] };
+    const request = { agent: 'claude', projectPath: '/srv/app', cols: 80, rows: 24, ...(workspace && { workspace }) };
+
+    await startSession(deps, { ...request, view: 'terminal' });
+    await startSession(deps, { ...request, view: 'formatted' });
+
+    expect(asked).toEqual([clone, clone]);
   });
 
   it('surfaces a missing sbx command', async () => {

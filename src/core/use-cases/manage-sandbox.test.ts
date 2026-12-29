@@ -8,6 +8,8 @@ function setup() {
     listAgents: () => [],
     checkInstall: async () => ({ version: '0.49.2' }),
     checkSignIn: async () => 'signed-in' as const,
+    isCloned: async () => false,
+    fileExists: async () => false,
     signInCommand: () => ({ command: 'sbx', args: ['login'] }),
     list: async () => [{ name: 'claude-app', agent: 'claude', status: 'running', workspaces: ['/work/app'] }],
     copyIn: async () => {},

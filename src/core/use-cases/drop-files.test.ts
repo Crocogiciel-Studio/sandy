@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 import type { SandboxProvider } from '../ports/sandbox-provider';
 import { dropFiles } from './drop-files';
 
-function fakeSandbox(fail = false) {
+// `clone`: the files a cloned sandbox has; mounted when missing.
+function fakeSandbox(fail = false, clone?: string[]) {
+  const asked: string[] = [];
   const copies: Array<{ sandboxName: string; hostPath: string; sandboxPath: string }> = [];
   const sandbox: SandboxProvider = {
     listAgents: () => [],
     checkInstall: async () => ({ version: '0.49.2' }),
     checkSignIn: async () => 'signed-in' as const,
+    isCloned: async ({ name }) => (asked.push(`cloned ${name}`), clone !== undefined),
+    fileExists: async ({ path }) => (asked.push(`exists ${path}`), clone?.includes(path) ?? false),
     signInCommand: () => ({ command: 'sbx', args: ['login'] }),
     list: async () => [],
     stop: async () => {},
@@ -24,7 +28,7 @@ function fakeSandbox(fail = false) {
     },
   };
   let count = 0;
-  return { copies, deps: { sandbox, uniqueId: () => `id${++count}` } };
+  return { copies, asked, deps: { sandbox, uniqueId: () => `id${++count}` } };
 }
 
 describe('dropFiles', () => {
@@ -52,6 +56,24 @@ describe('dropFiles', () => {
       hostPath: '/Users/me/Downloads/b.png',
       sandboxPath: '/tmp/sandy-drop-id1-b.png',
     });
+  });
+
+  it('on a clone, keeps the path of a project file it has and copies one it lacks', async () => {
+    const { deps, copies } = fakeSandbox(false, ['/work/app/a.ts']);
+
+    const paths = await dropFiles(deps, { sandboxName: 's', projectPath: '/work/app', paths: ['/work/app/a.ts', '/work/app/.env'] });
+
+    expect(paths).toEqual(['/work/app/a.ts', '/tmp/sandy-drop-id1-.env']);
+    expect(copies).toEqual([{ sandboxName: 's', hostPath: '/work/app/.env', sandboxPath: '/tmp/sandy-drop-id1-.env' }]);
+  });
+
+  it('asks about the mode only for a project file, and about files only on a clone', async () => {
+    const { deps, asked } = fakeSandbox();
+
+    await dropFiles(deps, { sandboxName: 's', projectPath: '/work/app', paths: ['/elsewhere/a.png'] });
+    expect(asked).toEqual([]);
+    await dropFiles(deps, { sandboxName: 's', projectPath: '/work/app', paths: ['/work/app/a.ts', '/work/app/b.ts'] });
+    expect(asked).toEqual(['cloned s']);
   });
 
   it('rejects when a copy fails', async () => {

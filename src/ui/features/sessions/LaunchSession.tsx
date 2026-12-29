@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import type { SessionView } from '../../../contracts/api';
+import type { SessionView, WorkspaceMode } from '../../../contracts/api';
 import { VIEWS } from './session-views';
+import { WORKSPACE_MODES } from './workspace-modes';
 
 export interface LaunchRequest {
   agent: string;
   projectPath: string;
   view: SessionView;
+  workspace: WorkspaceMode;
 }
 
 export function LaunchSession({
@@ -22,6 +24,7 @@ export function LaunchSession({
   const [formatted, setFormatted] = useState<string[]>([]);
   const [agent, setAgent] = useState('');
   const [view, setView] = useState<SessionView>('terminal');
+  const [workspace, setWorkspace] = useState<WorkspaceMode>('mounted');
   const [projectPath, setProjectPath] = useState(initialProjectPath);
   const [launching, setLaunching] = useState(false);
 
@@ -31,7 +34,13 @@ export function LaunchSession({
       setAgent((current) => current || (list[0] ?? ''));
     });
     void session.formattedAgents().then(setFormatted, () => undefined);
-    void preferences.get().then((saved) => setView(saved.defaultView), () => undefined);
+    void preferences.get().then(
+      (saved) => {
+        setView(saved.defaultView);
+        setWorkspace(saved.defaultWorkspace);
+      },
+      () => undefined,
+    );
   }, [session, preferences]);
 
   const canFormat = formatted.includes(agent);
@@ -44,7 +53,7 @@ export function LaunchSession({
   async function launch(): Promise<void> {
     setLaunching(true);
     try {
-      await onLaunch({ agent, projectPath, view: canFormat ? view : 'terminal' });
+      await onLaunch({ agent, projectPath, view: canFormat ? view : 'terminal', workspace });
     } finally {
       setLaunching(false);
     }
@@ -70,10 +79,22 @@ export function LaunchSession({
           <option key={name}>{name}</option>
         ))}
       </select>
+      <span id="workspace-label">Workspace</span>
+      <div className="launch-choices" role="radiogroup" aria-labelledby="workspace-label" aria-describedby="workspace-hint">
+        {WORKSPACE_MODES.map(({ mode, label }) => (
+          <label key={mode}>
+            <input type="radio" name="workspace" checked={workspace === mode} onChange={() => setWorkspace(mode)} />
+            {label}
+          </label>
+        ))}
+      </div>
+      <p id="workspace-hint" className="launch-hint quiet">
+        {WORKSPACE_MODES.find(({ mode }) => mode === workspace)?.hint}
+      </p>
       {canFormat && (
         <>
           <span id="view-label">View</span>
-          <div className="launch-views" role="radiogroup" aria-labelledby="view-label">
+          <div className="launch-choices" role="radiogroup" aria-labelledby="view-label">
             {VIEWS.map((one) => (
               <label key={one.view}>
                 <input type="radio" name="view" checked={view === one.view} onChange={() => setView(one.view)} />

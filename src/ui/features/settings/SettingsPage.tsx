@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Preferences } from '../../../contracts/api';
 import { VIEWS } from '../sessions/session-views';
+import { WORKSPACE_MODES } from '../sessions/workspace-modes';
 import { displayHost } from '../terminal/pending-hosts';
 
 // A failed call leaves the shown values as they are and says so.
@@ -45,6 +46,19 @@ export function SettingsPage() {
             {VIEWS.map(({ view, label, hint }) => (
               <label key={view} className="setting">
                 <input type="radio" name="default-view" checked={preferences.defaultView === view} onChange={() => change(window.sandy.preferences.setDefaultView(view))} />
+                <span>
+                  {label}
+                  <span className="quiet"> {hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <h2>Workspace</h2>
+          <p className="quiet">What a new sandbox works on. Existing sandboxes keep theirs.</p>
+          <div className="choices" role="radiogroup" aria-label="Workspace">
+            {WORKSPACE_MODES.map(({ mode, label, hint }) => (
+              <label key={mode} className="setting">
+                <input type="radio" name="default-workspace" checked={preferences.defaultWorkspace === mode} onChange={() => change(window.sandy.preferences.setDefaultWorkspace(mode))} />
                 <span>
                   {label}
                   <span className="quiet"> {hint}</span>
