@@ -3,6 +3,7 @@ import type { Preferences } from '../../../contracts/api';
 import { VIEWS } from '../sessions/session-views';
 import { WORKSPACE_MODES } from '../sessions/workspace-modes';
 import { displayHost } from '../terminal/pending-hosts';
+import { UpdateSettings } from '../update/UpdateSettings';
 
 // A failed call leaves the shown values as they are and says so.
 const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
@@ -66,6 +67,7 @@ export function SettingsPage() {
               </label>
             ))}
           </div>
+          <UpdateSettings automatic={preferences.checkForUpdates} onAutomaticChange={(enabled) => change(window.sandy.preferences.setCheckForUpdates(enabled))} />
           <h2>Ignored domains</h2>
           <p className="quiet">Blocked domains sandy no longer warns about, per sandbox. They stay blocked.</p>
           {ignored.length === 0 && <p className="empty">No ignored domains.</p>}

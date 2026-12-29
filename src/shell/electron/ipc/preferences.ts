@@ -30,6 +30,10 @@ export function registerPreferencesIpc(store: PreferencesStore): PreferencesHold
     typeof enabled === 'boolean' ? holder.update((all) => ({ ...all, notifications: enabled })) : holder.get(),
   );
 
+  ipcMain.handle('preferences:set-check-for-updates', (_event, enabled: unknown): Preferences =>
+    typeof enabled === 'boolean' ? holder.update((all) => ({ ...all, checkForUpdates: enabled })) : holder.get(),
+  );
+
   ipcMain.handle('preferences:unignore-host', (_event, sandbox: unknown, host: unknown): Preferences =>
     typeof sandbox === 'string' && typeof host === 'string' ? holder.update((all) => unignoreHost(all, sandbox, host)) : holder.get(),
   );

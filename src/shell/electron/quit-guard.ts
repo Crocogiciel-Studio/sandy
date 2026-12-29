@@ -9,17 +9,30 @@ export interface QuitPrompt {
   cancelId: number;
 }
 
+const sessionCount = (running: number): string => (running === 1 ? '1 session' : `${running} sessions`);
+
 // Sessions survive a quit by default; stopping their agents is the explicit choice.
 export function quitPrompt(running: number): QuitPrompt | undefined {
   if (running <= 0) return undefined;
-  const sessions = running === 1 ? '1 session' : `${running} sessions`;
   return {
-    message: `Quit Sandy with ${sessions} running?`,
+    message: `Quit Sandy with ${sessionCount(running)} running?`,
     detail:
       'Keep running leaves the agents working in the background, using memory and tokens, and Sandy shows them again when it reopens. Stop sessions ends them.',
     buttons: ['Keep running', 'Stop sessions', 'Cancel'],
     defaultId: 0,
     cancelId: 2,
+  };
+}
+
+// An update replaces the program the sessions run in: they cannot survive it. Only the first button accepts.
+export function updatePrompt(running: number): QuitPrompt | undefined {
+  if (running <= 0) return undefined;
+  return {
+    message: `Update Sandy with ${sessionCount(running)} running?`,
+    detail: 'Updating restarts Sandy and ends its sessions. Cancel leaves them running, and the update stays ready.',
+    buttons: ['Stop sessions and update', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
   };
 }
 

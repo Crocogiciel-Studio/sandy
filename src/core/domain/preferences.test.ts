@@ -3,12 +3,12 @@ import { DEFAULT_PREFERENCES, ignoreHost, isHostIgnored, parsePreferences, unign
 
 describe('parsePreferences', () => {
   it('reads a valid file', () => {
-    expect(parsePreferences({ notifications: false, ignoredHosts: { box: ['a.com'] }, defaultView: 'formatted', defaultWorkspace: 'cloned' })).toEqual({
-      notifications: false,
-      ignoredHosts: { box: ['a.com'] },
-      defaultView: 'formatted',
-      defaultWorkspace: 'cloned',
-    });
+    const saved = { notifications: false, ignoredHosts: { box: ['a.com'] }, defaultView: 'formatted', defaultWorkspace: 'cloned', checkForUpdates: false } as const;
+    expect(parsePreferences(saved)).toEqual(saved);
+  });
+
+  it('checks for updates when the file predates that choice', () => {
+    expect(parsePreferences({ notifications: false, ignoredHosts: {} }).checkForUpdates).toBe(true);
   });
 
   it.each([undefined, null, 'x', 3, [], {}])('falls back to the defaults for %j', (raw) => {
@@ -16,8 +16,8 @@ describe('parsePreferences', () => {
   });
 
   it('drops what is malformed and keeps the rest', () => {
-    const parsed = parsePreferences({ notifications: 'no', ignoredHosts: { a: ['x.com'], b: 'x.com', c: [1], d: [] } });
-    expect(parsed).toEqual({ notifications: true, ignoredHosts: { a: ['x.com'] }, defaultView: 'terminal', defaultWorkspace: 'mounted' });
+    const parsed = parsePreferences({ notifications: 'no', ignoredHosts: { a: ['x.com'], b: 'x.com', c: [1], d: [] }, checkForUpdates: 'no' });
+    expect(parsed).toEqual({ notifications: true, ignoredHosts: { a: ['x.com'] }, defaultView: 'terminal', defaultWorkspace: 'mounted', checkForUpdates: true });
   });
 
   it.each([undefined, 'chat', 1])('opens sessions in a terminal when defaultView is %j', (defaultView) => {

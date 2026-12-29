@@ -21,6 +21,17 @@ type Pending = { resolve: (id: string) => void; reject: (error: Error) => void; 
 // `entries`: the history parts received so far.
 type Attaching = { resolve: (attachment: TerminalAttachment) => void; reject: (error: Error) => void; entries: TranscriptEntry[] };
 
+function shutDown(connection: HostConnection): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, 3000);
+    connection.onClose(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+    connection.send({ type: 'shutdown' });
+  });
+}
+
 // TerminalProvider backed by the detached pty-host, so a native crash never takes the app down
 // and sessions can outlive the app.
 export class NodePtyTerminal implements TerminalProvider {
@@ -124,15 +135,12 @@ export class NodePtyTerminal implements TerminalProvider {
   async stopForeignHost(): Promise<void> {
     const foreign = this.foreign;
     this.foreign = undefined;
-    if (!foreign) return;
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 3000);
-      foreign.onClose(() => {
-        clearTimeout(timer);
-        resolve();
-      });
-      foreign.send({ type: 'shutdown' });
-    });
+    if (foreign) await shutDown(foreign);
+  }
+
+  // Ends every session and the host, and resolves once it is gone: an update replaces the binary it runs from.
+  async stopHost(): Promise<void> {
+    if (this.connection) await shutDown(this.connection);
   }
 
   // Quitting while leaving every session running: the host keeps them.

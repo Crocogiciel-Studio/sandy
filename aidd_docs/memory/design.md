@@ -41,5 +41,6 @@
 - Styles en classes dans `app.css`, pas d'inline. Vocabulaire de l'utilisateur, pas celui de `sbx`.
 - Le workspace (Mounted ou Cloned) se choisit dans « New sandbox », avec l'explication du mode choisi, et ne change plus. Une sandbox clonée porte « cloned » à côté de son agent sur la page projet, et sa suppression prévient que le travail ni poussé ni récupéré, modifications non commitées comprises, sera perdu.
 - La vue (Terminal ou Formatted) se choisit au lancement et ne change plus ; Formatted n'est proposé que pour les agents qui ont un protocole (Claude, Codex).
-- Réglages : lien « Settings » en bas de la sidebar, page dans la zone principale (notifications desktop, vue par défaut, workspace par défaut des nouvelles sandboxes, domaines ignorés par sandbox avec « Warn again »).
+- Réglages : lien « Settings » en bas de la sidebar, page dans la zone principale (notifications desktop, vue par défaut, workspace par défaut des nouvelles sandboxes, mises à jour, domaines ignorés par sandbox avec « Warn again »).
+- Mise à jour : une ligne au-dessus de « Settings », présente seulement quand une nouvelle version est connue. Un clic télécharge (progression sur la ligne), le suivant redémarre ; après un échec, il ouvre Settings, qui donne la raison, « Try again » et le lien de téléchargement. Jamais de modale, sauf la confirmation d'arrêt des sessions.
 - À venir : palette `⌘K`.

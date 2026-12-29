@@ -11,9 +11,11 @@ export interface Preferences {
   defaultView: SessionView;
   // What a new sandbox works on, unless chosen otherwise at launch.
   defaultWorkspace: WorkspaceMode;
+  // Look for a newer sandy at launch, then once a day.
+  checkForUpdates: boolean;
 }
 
-export const DEFAULT_PREFERENCES: Preferences = { notifications: true, ignoredHosts: {}, defaultView: 'terminal', defaultWorkspace: 'mounted' };
+export const DEFAULT_PREFERENCES: Preferences = { notifications: true, ignoredHosts: {}, defaultView: 'terminal', defaultWorkspace: 'mounted', checkForUpdates: true };
 
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
 
@@ -26,6 +28,7 @@ export function parsePreferences(raw: unknown): Preferences {
     ignoredHosts: Object.fromEntries(hosts.filter((entry): entry is [string, string[]] => isStringArray(entry[1]) && entry[1].length > 0)),
     defaultView: isSessionView(data['defaultView']) ? data['defaultView'] : DEFAULT_PREFERENCES.defaultView,
     defaultWorkspace: isWorkspaceMode(data['defaultWorkspace']) ? data['defaultWorkspace'] : DEFAULT_PREFERENCES.defaultWorkspace,
+    checkForUpdates: typeof data['checkForUpdates'] === 'boolean' ? data['checkForUpdates'] : DEFAULT_PREFERENCES.checkForUpdates,
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quitChoice, quitPrompt } from './quit-guard';
+import { quitChoice, quitPrompt, updatePrompt } from './quit-guard';
 
 describe('quitPrompt', () => {
   it('does not ask when nothing runs', () => {
@@ -17,6 +17,20 @@ describe('quitPrompt', () => {
   it('keeps sessions running by default and cancels on dismiss', () => {
     const prompt = quitPrompt(2);
     expect(prompt?.buttons[prompt.defaultId]).toBe('Keep running');
+    expect(prompt?.buttons[prompt.cancelId]).toBe('Cancel');
+  });
+});
+
+describe('updatePrompt', () => {
+  it('does not ask when nothing runs', () => {
+    expect(updatePrompt(0)).toBeUndefined();
+  });
+
+  it('counts the sessions and cancels by default', () => {
+    const prompt = updatePrompt(2);
+    expect(prompt?.message).toBe('Update Sandy with 2 sessions running?');
+    expect(prompt?.buttons[0]).toBe('Stop sessions and update');
+    expect(prompt?.buttons[prompt.defaultId]).toBe('Cancel');
     expect(prompt?.buttons[prompt.cancelId]).toBe('Cancel');
   });
 });
