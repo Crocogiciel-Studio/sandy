@@ -16,14 +16,20 @@ The builds are not signed with a paid certificate yet, so your OS warns on first
 - **Windows**: in the SmartScreen dialog, click **More info**, then **Run anyway**.
 - **Linux**: `chmod +x sandy-*.AppImage && ./sandy-*.AppImage`, or install the `.deb`.
 
+Sandy then updates itself: it tells you above **Settings** when a new version is out, and installs it when you click. Versions up to 1.4.0 cannot do that, so replace them by hand once.
+
+On macOS, Sandy must be in a folder you can change, such as Applications.
+
 ## Develop
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Release
 
-Push a version tag; the `Release` workflow builds the installers and publishes them.
+Push a version tag; the `Release` workflow builds the installers and publishes them, with the metadata installed copies read to update themselves.
 
 ```sh
 git tag v0.1.0 && git push origin v0.1.0
 ```
+
+To try an update on a Mac without publishing anything, run `scripts/try-update-mac.sh`.
