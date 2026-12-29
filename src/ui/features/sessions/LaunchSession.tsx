@@ -14,17 +14,20 @@ export function LaunchSession({
   onLaunch,
   error,
   initialProjectPath = '',
+  initialWorkspace,
 }: {
   onLaunch: (request: LaunchRequest) => Promise<void>;
   error?: string;
   initialProjectPath?: string;
+  // Kept over the saved default.
+  initialWorkspace?: WorkspaceMode;
 }) {
   const { session, preferences } = window.sandy;
   const [agents, setAgents] = useState<string[]>([]);
   const [formatted, setFormatted] = useState<string[]>([]);
   const [agent, setAgent] = useState('');
   const [view, setView] = useState<SessionView>('terminal');
-  const [workspace, setWorkspace] = useState<WorkspaceMode>('mounted');
+  const [workspace, setWorkspace] = useState<WorkspaceMode>(initialWorkspace ?? 'mounted');
   const [projectPath, setProjectPath] = useState(initialProjectPath);
   const [launching, setLaunching] = useState(false);
 
@@ -37,11 +40,11 @@ export function LaunchSession({
     void preferences.get().then(
       (saved) => {
         setView(saved.defaultView);
-        setWorkspace(saved.defaultWorkspace);
+        if (!initialWorkspace) setWorkspace(saved.defaultWorkspace);
       },
       () => undefined,
     );
-  }, [session, preferences]);
+  }, [session, preferences, initialWorkspace]);
 
   const canFormat = formatted.includes(agent);
 

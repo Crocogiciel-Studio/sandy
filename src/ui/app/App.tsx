@@ -1,6 +1,6 @@
 import './app.css';
 import { useEffect, useRef, useState } from 'react';
-import type { SandboxSummary } from '../../contracts/api';
+import type { SandboxSummary, WorkspaceMode } from '../../contracts/api';
 import { LaunchSession, type LaunchRequest } from '../features/sessions/LaunchSession';
 import { LaunchProgress, type PendingLaunch } from '../features/sessions/LaunchProgress';
 import { ProjectPage } from '../features/sessions/ProjectPage';
@@ -68,6 +68,8 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
   const [error, setError] = useState<string>();
   // Folder the new-session form starts with, when it was opened from a project's page.
   const [launchPath, setLaunchPath] = useState<string>();
+  // Workspace chosen for a formatted launch: a retry after a failure must not fall back to the default.
+  const [launchWorkspace, setLaunchWorkspace] = useState<WorkspaceMode>();
   // Formatted launches still preparing their sandbox, or failed and not dismissed yet.
   const [launches, setLaunches] = useState<PendingLaunch[]>([]);
   const sandboxes = useSandboxes();
@@ -168,6 +170,7 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
       return [...all, { label: same ? `${base} (${same + 1})` : base, projectPath, activity, exitCode, ...handle }];
     });
     setLaunchPath(undefined);
+    setLaunchWorkspace(undefined);
     if (activate) setActive(handle.session.id);
     void refresh(true);
     return handle.session.id;
@@ -212,8 +215,9 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
   const launch = async ({ agent, projectPath, view, workspace }: LaunchRequest): Promise<void> => {
     const { session } = window.sandy;
     if (view === 'formatted') {
-      // The form comes back with the same folder if the launch fails.
+      // The form comes back with the same folder and workspace if the launch fails.
       setLaunchPath(projectPath);
+      setLaunchWorkspace(workspace);
       await openFormatted(agent, projectPath, `New ${agent} sandbox`, (launchId) => session.start({ agent, projectPath, cols: FEED_COLS, rows: FEED_ROWS, view, workspace, launchId }));
     } else {
       await open(agent, projectPath, connectTerminal((cols, rows) => session.start({ agent, projectPath, cols, rows, workspace })));
@@ -243,12 +247,14 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
   function select(id: string): void {
     if (id === NEW) setError(undefined);
     setLaunchPath(undefined);
+    setLaunchWorkspace(undefined);
     setActive(id);
   }
 
   function newSandboxOn(projectPath: string): void {
     setError(undefined);
     setLaunchPath(projectPath);
+    setLaunchWorkspace(undefined);
     setActive(NEW);
   }
 
@@ -289,7 +295,7 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
         )}
         {active === SETTINGS && <SettingsPage />}
         {active === NEW && launches.map((one) => <LaunchProgress key={one.id} launch={one} onCancel={() => cancelLaunch(one.id)} onDismiss={() => dropLaunch(one.id)} />)}
-        {active === NEW && launches.length === 0 && <LaunchSession onLaunch={launch} error={error} initialProjectPath={launchPath} />}
+        {active === NEW && launches.length === 0 && <LaunchSession onLaunch={launch} error={error} initialProjectPath={launchPath} initialWorkspace={launchWorkspace} />}
       </main>
     </div>
   );
