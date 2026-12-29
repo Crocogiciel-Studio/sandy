@@ -12,8 +12,8 @@ importers:
   .:
     dependencies:
       '@fontsource/commit-mono':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource/instrument-sans':
         specifier: 5.3.1
         version: 5.3.1
@@ -253,8 +253,8 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@fontsource/commit-mono@5.3.1':
-    resolution: {integrity: sha512-NKZnGWGsKk3mm53dTQLOCbIPMc2jzSWSvViMzW1YzzAFTBRWUNcS0WaFKU3oq6vq0WnSO86U4SSxNof2ZW7zCQ==}
+  '@fontsource/commit-mono@6.0.0':
+    resolution: {integrity: sha512-Df2a69CZS0NWTxty6SVwZu5a9uNYCf1zyWapTcnkCOBTE2LI6RyzClT4TPMx20QPOHsUUqGZw7jIY+VxEXIN2Q==}
 
   '@fontsource/instrument-sans@5.3.1':
     resolution: {integrity: sha512-7hsh0pFGn3jEAUkN5cxGUurdRQiUr/6RTdDbLMVpSk7Xj5gNnp2U81cwghtlzsb7cUJhZB5/ahVDzJhthaZcvg==}
@@ -2478,7 +2478,7 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@fontsource/commit-mono@5.3.1': {}
+  '@fontsource/commit-mono@6.0.0': {}
 
   '@fontsource/instrument-sans@5.3.1': {}
 
