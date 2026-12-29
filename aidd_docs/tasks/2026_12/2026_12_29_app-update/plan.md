@@ -20,7 +20,7 @@ Source: [`spec.md`](./spec.md), issue #115
 | URL   | What it settled   |
 | ----- | ----------------- |
 | https://www.electron.build/docs/features/auto-update | Lu par extraits de recherche seulement (403) : macOS doit être signé pour Squirrel.Mac, zip requis ; cibles NSIS, AppImage, deb |
-| https://www.npmjs.com/package/electron-updater | Code de la 6.8.11 lu : avec `autoInstallOnAppQuit = false`, `MacUpdater` télécharge et vérifie le sha512 sans déclencher Squirrel ; le chemin du zip arrive dans l'événement `update-downloaded` |
+| https://www.npmjs.com/package/electron-updater | Code de la 6.8.11 lu : avec `autoInstallOnAppQuit = false`, `MacUpdater` télécharge et vérifie le sha512 sans installer par Squirrel (il appelle quand même `setFeedURL`, à vérifier sur Mac avec notre signature) ; le chemin du zip arrive dans l'événement `update-downloaded` |
 
 ## Impact
 

@@ -66,6 +66,7 @@ status: pending
 | Edge case    | Vérification auto hors ligne | aucun changement d'état visible | system |
 | Edge case    | Vérification manuelle hors ligne | état `failed` avec un message | system |
 | Edge case    | Vérification manuelle, déjà à jour | état `up-to-date` | system |
+| Edge case    | Vérification auto après un échec affiché | l'échec et son lien restent | system |
 | Edge case    | Préférence désactivée, tick automatique | aucune recherche ne part | system |
 | Edge case    | Vérification pendant un téléchargement ou une mise à jour prête | ignorée, l'état ne recule pas | system |
 | Edge case    | Fichier de préférences sans la nouvelle clé | vérification automatique active | system |
@@ -97,15 +98,16 @@ status: pending
 
 1. `UpdateState` : `idle`, `checking`, `up-to-date`, `available`, `downloading`, `ready`, `installing`, `failed` ; version quand elle est connue.
 2. Port `AppUpdater` : `check()`, `download(onProgress)`, `install()`.
-3. `UpdateApp.check({ manual })` : un échec automatique revient à l'état précédent, un échec manuel passe à `failed`. Un check ne chevauche ni un autre, ni un téléchargement, ni une mise à jour prête.
+3. `UpdateApp.check({ manual })` : un échec automatique revient à l'état précédent, un échec manuel passe à `failed`. Un check automatique ne remplace jamais `failed`. Un check ne chevauche ni un autre, ni un téléchargement, ni une mise à jour prête.
 
 ### `2)` Adapter de détection
 
 > `electron-updater` derrière le port
 
 1. Ajouter `electron-updater` 6.8.11 en dépendance exacte ; `publish: github` (`Crocogiciel-Studio/sandy`) dans `electron-builder.yml`.
-2. `autoDownload` et `autoInstallOnAppQuit` à `false` ; l'événement `error` est toujours écouté.
-3. Non packagée, l'app refuse avec « Updates only work in an installed Sandy. »
+2. Le paquet est en CommonJS et `autoUpdater` est un accès paresseux : `import electronUpdater from 'electron-updater'`, puis `electronUpdater.autoUpdater` lu seulement dans une app packagée (un import nommé plante au lancement, sans erreur de build).
+3. `autoDownload` et `autoInstallOnAppQuit` à `false`. Le résultat vient des promesses ; l'événement `error` est écouté et journalisé, il ne décide pas de l'état hors installation.
+4. Non packagée, l'app refuse avec « Updates only work in an installed Sandy. »
 
 ### `3)` Préférence et IPC
 

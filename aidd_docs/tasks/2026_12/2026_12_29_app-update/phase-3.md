@@ -49,7 +49,7 @@ status: pending
 
 > Tester le cycle complet sans release publique
 
-1. `try-update-mac.sh` package deux versions vers une source `http://localhost`, sert la seconde et ouvre la première depuis un dossier modifiable.
+1. `try-update-mac.sh` package deux versions vers une source `http://localhost`, sert la seconde et ouvre la première depuis un dossier modifiable. Il refuse de démarrer si Sandy ou son `pty-host` tourne : l'essai partage le même userData, et arrêterait de vraies sessions.
 2. Options pour servir un zip altéré et pour une nouvelle version qui ne démarre pas.
 
 ### `3)` Documentation et contrôles
