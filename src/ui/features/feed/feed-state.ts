@@ -1,4 +1,4 @@
-import type { BackgroundTask, FeedEvent, RequestOutcome } from '../../../contracts/api';
+import type { AgentCommand, BackgroundTask, FeedEvent, RequestOutcome } from '../../../contracts/api';
 
 export type ToolResult = Omit<Extract<FeedEvent, { type: 'tool-result' }>, 'type' | 'callId' | 'subagent'>;
 
@@ -23,12 +23,14 @@ export interface FeedState {
   failed: boolean;
   // Still running, whether or not the agent's turn is over. `progress`: the latest step reported.
   tasks: readonly RunningTask[];
+  // What the agent offers to complete after a "/".
+  commands: readonly AgentCommand[];
 }
 
 export type RunningTask = BackgroundTask & { progress?: string };
 
 // A new conversation waits for the user's first message.
-export const EMPTY_FEED: FeedState = { items: [], pending: [], openRequests: [], activity: 'waiting', failed: false, tasks: [] };
+export const EMPTY_FEED: FeedState = { items: [], pending: [], openRequests: [], activity: 'waiting', failed: false, tasks: [], commands: [] };
 
 type ToolItem = Extract<FeedItem, { type: 'tool-call' | 'file-edit' }>;
 export type OpenRequest = Extract<FeedItem, { type: 'permission-request' | 'question' }>;
@@ -42,7 +44,7 @@ export function reduceFeed(state: FeedState, events: readonly FeedEvent[]): Feed
   const items = [...state.items];
   let pending = [...state.pending];
   let openRequests = [...state.openRequests];
-  let { activity, failed, tasks } = state;
+  let { activity, failed, tasks, commands } = state;
   const work = () => {
     failed = false;
     activity = openRequests.length > 0 ? 'attention' : 'working';
@@ -101,6 +103,9 @@ export function reduceFeed(state: FeedState, events: readonly FeedEvent[]): Feed
         activity = 'waiting';
         failed = event.isError;
         break;
+      case 'commands-changed':
+        commands = event.commands;
+        break;
       case 'tasks-changed': {
         const known = tasks;
         tasks = event.tasks.map((task) => {
@@ -114,7 +119,7 @@ export function reduceFeed(state: FeedState, events: readonly FeedEvent[]): Feed
         break;
     }
   }
-  return { items, pending, openRequests, activity, failed, tasks };
+  return { items, pending, openRequests, activity, failed, tasks, commands };
 }
 
 // The requests still waiting for the user, oldest first.

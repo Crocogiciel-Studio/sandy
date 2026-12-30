@@ -67,7 +67,7 @@ export function FeedView({ session, visible, ended, title, provisional, projectP
       {blocked.map((one) => (
         <BlockedHostCard key={one.host} blocked={one} />
       ))}
-      <Composer sessionId={session.id} ended={ended} dropTarget={frame} />
+      <Composer sessionId={session.id} ended={ended} commands={feed.commands} dropTarget={frame} />
     </div>
   );
 }

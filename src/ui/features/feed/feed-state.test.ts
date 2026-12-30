@@ -6,6 +6,11 @@ const run = (...events: FeedEvent[]) => reduceFeed(EMPTY_FEED, events);
 const ask: FeedEvent = { type: 'permission-request', requestId: 'r1', tool: 'Bash', summary: 'rm -rf dist' };
 
 describe('reduceFeed', () => {
+  it('keeps the latest list of commands, which is not activity', () => {
+    const list = (name: string): FeedEvent => ({ type: 'commands-changed', commands: [{ name, description: '' }] });
+    expect(run(list('/a'), list('/b'))).toEqual({ ...EMPTY_FEED, commands: [{ name: '/b', description: '' }] });
+  });
+
   it('waits for the first message', () => {
     expect(EMPTY_FEED.activity).toBe('waiting');
   });

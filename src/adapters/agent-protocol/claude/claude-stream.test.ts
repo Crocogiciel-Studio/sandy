@@ -41,7 +41,7 @@ describe('claudeStream', () => {
       'stdio',
     ]);
     expect(claudeStream.open({ cwd: '/p', resumeId: 'abc' }).args().slice(-2)).toEqual(['--resume', 'abc']);
-    expect(claudeStream.open({ cwd: '/p' }).initialLines()).toEqual([]);
+    expect(claudeStream.open({ cwd: '/p' }).initialLines().map((line) => JSON.parse(line) as unknown)).toEqual([{ type: 'control_request', request_id: 'sandy-initialize', request: { subtype: 'initialize' } }]);
   });
 
   describe('replaying the fixture', () => {
@@ -84,6 +84,23 @@ describe('claudeStream', () => {
       const call = events.find((event) => event.type === 'tool-call');
       expect(call).toMatchObject({ name: 'Bash', summary: 'echo hi' });
       expect(events).toContainEqual({ type: 'tool-result', callId: (call as { id: string }).id, isError: false, text: 'hi', truncated: false });
+    });
+
+    // Shapes captured from Claude Code 2.1.358.
+    it('lists the commands, first and when they change, and says when /clear emptied the conversation', () => {
+      const codec = claudeStream.open({ cwd: '/' });
+      const receive = (message: object) => codec.decode('out', JSON.stringify(message));
+      const commands = [{ name: 'clear', description: 'Start over', argumentHint: '[name]', aliases: ['reset'], builtin: true }, { name: 'dev:plan', description: 'Plan', argumentHint: '' }];
+      const expected = [{ type: 'commands-changed', commands: [{ name: '/clear', description: 'Start over', argumentHint: '[name]', aliases: ['reset'] }, { name: '/dev:plan', description: 'Plan' }] }];
+      expect(receive({ type: 'control_response', response: { subtype: 'success', request_id: 'sandy-initialize', response: { commands } } })).toEqual(expected);
+      expect(receive({ type: 'system', subtype: 'commands_changed', commands })).toEqual(expected);
+      expect(receive({ type: 'conversation_reset', trigger: 'clear' })).toEqual([{ type: 'notice', text: expect.stringContaining('cleared') as string }]);
+    });
+
+    it('keeps the lines of a local command output, and leaves the model text alone', () => {
+      const say = (model: string) => claudeStream.open({ cwd: '/' }).decode('out', JSON.stringify({ type: 'assistant', message: { model, content: [{ type: 'text', text: 'a\nb\n\nc' }] } }));
+      expect(say('<synthetic>')).toEqual([{ type: 'agent-text', text: 'a  \nb\n\nc' }]);
+      expect(say('claude-opus-5-6')).toEqual([{ type: 'agent-text', text: 'a\nb\n\nc' }]);
     });
 
     it('keeps the whole command of a call its summary cuts', () => {

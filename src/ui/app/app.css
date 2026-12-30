@@ -1442,9 +1442,61 @@ h2 {
 }
 
 .feed-composer {
+  position: relative;
   padding: 8px;
   background: var(--surface);
   border-top: 1px solid var(--line);
+}
+
+.feed-commands {
+  position: absolute;
+  right: 8px;
+  bottom: calc(100% + 4px);
+  left: 8px;
+  max-height: min(320px, 45vh);
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  list-style: none;
+}
+
+.feed-commands li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 16px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.feed-commands [aria-selected='true'] {
+  background: color-mix(in srgb, var(--you) 18%, var(--surface));
+}
+
+.feed-command-name,
+.feed-command-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-command-name,
+.feed-command-awaited {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.feed-command-hint,
+.feed-command-description {
+  color: var(--text-muted);
+}
+
+.feed-command-awaited {
+  margin: 0;
+  padding: 0 0 6px 8px;
 }
 
 .feed-composer .error {

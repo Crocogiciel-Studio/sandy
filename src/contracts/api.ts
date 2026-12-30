@@ -101,6 +101,15 @@ export interface BackgroundTask {
 
 export type TaskOutcome = 'completed' | 'failed' | 'stopped';
 
+// Something the user can ask by name at the start of a message: a slash command, a skill.
+export interface AgentCommand {
+  // As it is typed, sign included: "/clear", "$review".
+  name: string;
+  description: string;
+  argumentHint?: string;
+  aliases?: readonly string[];
+}
+
 export type FeedEvent =
   | { type: 'user-message'; text: string }
   // Raw markdown.
@@ -115,6 +124,8 @@ export type FeedEvent =
   | { type: 'question'; requestId: string; questions: readonly Question[] }
   | { type: 'request-resolved'; requestId: string; outcome: RequestOutcome }
   | { type: 'turn-ended'; isError: boolean }
+  // Every command the agent offers: replaces the previous list.
+  | { type: 'commands-changed'; commands: readonly AgentCommand[] }
   // Every background task still running: replaces the previous list.
   | { type: 'tasks-changed'; tasks: readonly BackgroundTask[] }
   | { type: 'task-progress'; id: string; text: string }

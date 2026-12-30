@@ -1,4 +1,4 @@
-import type { BackgroundTask, FeedEvent, Question, Reply, TextEdit } from '../../../core/domain/feed';
+import type { AgentCommand, BackgroundTask, FeedEvent, Question, Reply, TextEdit } from '../../../core/domain/feed';
 import type { AgentCodec, AgentProtocol } from '../../../core/ports/agent-protocol';
 import type { LineStream } from '../../../core/ports/terminal-provider';
 
@@ -85,6 +85,27 @@ const backgroundTasks = (value: unknown): BackgroundTask[] =>
       ...(typeof task['start_time'] === 'number' ? { startedAt: task['start_time'] } : {}),
     }));
 
+// Its response lists the commands before the first message; `commands_changed` then keeps the list current.
+const INITIALIZE_ID = 'sandy-initialize';
+
+const commandsOf = (value: unknown): AgentCommand[] =>
+  list(value)
+    .filter(isObject)
+    .filter((command) => str(command['name']))
+    .map((command) => {
+      const argumentHint = str(command['argumentHint']);
+      const aliases = list(command['aliases']).map(str).filter(Boolean);
+      return {
+        name: `/${str(command['name'])}`,
+        description: clip(str(command['description']).split('\n')[0]!, MAX_SUMMARY_CHARS),
+        ...(argumentHint ? { argumentHint } : {}),
+        ...(aliases.length > 0 ? { aliases } : {}),
+      };
+    });
+
+// The output of a command like /usage comes from the CLI, not the model: plain lines, which markdown would join.
+const keepLines = (text: string): string => text.replace(/(\S)[ \t]*\n(?=[^\n])/g, '$1  \n');
+
 // What a subagent did stays out of the conversation, except the files it changed.
 const fromSubagent = (events: FeedEvent[]): FeedEvent[] =>
   events.flatMap((event) => (event.type === 'file-edit' || event.type === 'tool-result' ? [{ ...event, subagent: true as const }] : []));
@@ -108,7 +129,7 @@ class ClaudeStreamCodec implements AgentCodec {
   }
 
   initialLines(): string[] {
-    return [];
+    return [JSON.stringify({ type: 'control_request', request_id: INITIALIZE_ID, request: { subtype: 'initialize' } })];
   }
 
   conversationId(): string | undefined {
@@ -163,11 +184,20 @@ class ClaudeStreamCodec implements AgentCodec {
       case 'user': {
         if (!isObject(message['message'])) return [];
         const blocks = list(message['message']['content']).filter(isObject);
-        const events = message['type'] === 'user' ? blocks.flatMap(toolResult) : blocks.flatMap((block) => this.assistantBlock(block));
+        const local = message['message']['model'] === '<synthetic>';
+        const events = message['type'] === 'user' ? blocks.flatMap(toolResult) : blocks.flatMap((block) => this.assistantBlock(local && block['type'] === 'text' ? { ...block, text: keepLines(str(block['text'])) } : block));
         return str(message['parent_tool_use_id']) ? fromSubagent(events) : events;
       }
       case 'result':
         return [{ type: 'turn-ended', isError: message['is_error'] === true }];
+      case 'control_response': {
+        const response = message['response'];
+        if (!isObject(response) || response['request_id'] !== INITIALIZE_ID || !isObject(response['response'])) return [];
+        return [{ type: 'commands-changed', commands: commandsOf(response['response']['commands']) }];
+      }
+      case 'conversation_reset':
+        // `/clear` says nothing else.
+        return [{ type: 'notice', text: 'Conversation cleared: the agent no longer sees what is above.' }];
       case 'control_request':
         return this.controlRequest(message);
       case 'control_cancel_request': {
@@ -185,6 +215,8 @@ class ClaudeStreamCodec implements AgentCodec {
       case 'init':
         if (typeof message['session_id'] === 'string') this.sessionId = message['session_id'];
         return [];
+      case 'commands_changed':
+        return [{ type: 'commands-changed', commands: commandsOf(message['commands']) }];
       case 'background_tasks_changed': {
         const tasks = backgroundTasks(message['tasks']);
         for (const task of tasks) this.background.set(task.id, task);
