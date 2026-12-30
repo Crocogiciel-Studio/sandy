@@ -1,4 +1,4 @@
-import type { FeedEvent, Question, Reply, TextEdit } from '../../../core/domain/feed';
+import type { AgentCommand, FeedEvent, Question, Reply, TextEdit } from '../../../core/domain/feed';
 import type { AgentCodec, AgentProtocol } from '../../../core/ports/agent-protocol';
 import type { LineStream } from '../../../core/ports/terminal-provider';
 
@@ -79,6 +79,14 @@ const questionsOf = (params: Json): { id: string; question: Question }[] =>
       },
     }));
 
+// Codex has no slash commands over this protocol: its skills are asked by `$name` in the message.
+const skillsOf = (result: Json): AgentCommand[] =>
+  list(result['data'])
+    .filter(isObject)
+    .flatMap((entry) => list(entry['skills']).filter(isObject))
+    .filter((skill) => str(skill['name']) && skill['enabled'] !== false)
+    .map((skill) => ({ name: `$${str(skill['name'])}`, description: firstLine(str(skill['description'])) }));
+
 interface ServerRequest {
   id: RequestId;
   kind: 'approval' | 'question';
@@ -121,6 +129,7 @@ class CodexAppServerCodec implements AgentCodec {
       this.resumeId
         ? this.request('thread/resume', { threadId: this.resumeId, excludeTurns: true })
         : this.request('thread/start', { cwd: this.cwd, approvalPolicy: 'on-request' }),
+      this.request('skills/list', { cwds: [this.cwd] }),
     ];
   }
 
@@ -245,6 +254,8 @@ class CodexAppServerCodec implements AgentCodec {
     this.sent.delete(id);
     const result = isObject(message['result']) ? message['result'] : undefined;
     if (!result) {
+      // Only completion is lost, on a Codex without it.
+      if (method === 'skills/list') return [];
       const text = isObject(message['error']) ? str(message['error']['message']) : '';
       const notice: FeedEvent = { type: 'notice', text: `Codex refused ${method}${text ? `: ${text}` : ''}` };
       // A turn that never started is over before it began.
@@ -253,6 +264,7 @@ class CodexAppServerCodec implements AgentCodec {
     if ((method === 'thread/start' || method === 'thread/resume') && isObject(result['thread']) && str(result['thread']['id'])) {
       this.threadId = str(result['thread']['id']);
     }
+    if (method === 'skills/list') return [{ type: 'commands-changed', commands: skillsOf(result) }];
     if (method === 'turn/start' && isObject(result['turn']) && str(result['turn']['id']) && result['turn']['status'] === 'inProgress') {
       this.turnId = str(result['turn']['id']);
     }
@@ -293,7 +305,8 @@ class CodexAppServerCodec implements AgentCodec {
         return text ? [{ type: 'agent-text', text }] : [];
       }
       case 'commandExecution': {
-        const call: FeedEvent[] = this.firstShow(id) ? [{ type: 'tool-call', id, name: 'Command', summary: firstLine(str(item['command'])) }] : [];
+        const command = str(item['command']);
+        const call: FeedEvent[] = this.firstShow(id) ? [{ type: 'tool-call', id, name: 'Command', summary: firstLine(command), command }] : [];
         if (!completed) return call;
         const output = str(item['aggregatedOutput']);
         const isError = item['status'] !== 'completed' || (typeof item['exitCode'] === 'number' && item['exitCode'] !== 0);

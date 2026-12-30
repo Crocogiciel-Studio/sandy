@@ -91,6 +91,15 @@ describe('SbxSandboxProvider', () => {
     expect(calls).toEqual([['run', '-d', 'claude', '/p', '--name', 'n', '--clone', ...kitArgs('node')]]);
   });
 
+  it('restarts an existing sandbox without its kits, which sbx would refuse', async () => {
+    const calls: string[][] = [];
+    const attaching = new SbxSandboxProvider(async (args) => (calls.push(args), ''));
+
+    await attaching.prepare({ agent: 'claude', projectPath: '/p', name: 'n', kits: [] });
+
+    expect(calls).toEqual([['run', '-d', 'claude', '/p', '--name', 'n']]);
+  });
+
   it('rejects prepare when sbx fails', async () => {
     const failing = new SbxSandboxProvider(async () => {
       throw new Error('sbx run failed: boom');

@@ -1,4 +1,4 @@
-import type { FeedEvent, Question, Reply, TextEdit } from '../../../core/domain/feed';
+import type { AgentCommand, BackgroundTask, FeedEvent, Question, Reply, TextEdit } from '../../../core/domain/feed';
 import type { AgentCodec, AgentProtocol } from '../../../core/ports/agent-protocol';
 import type { LineStream } from '../../../core/ports/terminal-provider';
 
@@ -70,6 +70,46 @@ const questionsOf = (input: Json): Question[] =>
       multiSelect: question['multiSelect'] === true,
     }));
 
+const TASK_KINDS: Record<string, BackgroundTask['kind']> = { local_bash: 'command', local_agent: 'agent' };
+
+// `background_tasks_changed` lists every live task. `ambient` ones are housekeeping, not activity.
+// `start_time` is sent (2.1.358) but absent from sdk.d.ts.
+const backgroundTasks = (value: unknown): BackgroundTask[] =>
+  list(value)
+    .filter(isObject)
+    .filter((task) => str(task['task_id']) && task['ambient'] !== true)
+    .map((task) => ({
+      id: str(task['task_id']),
+      kind: TASK_KINDS[str(task['task_type'])] ?? 'other',
+      title: clip(str(task['description']).split('\n')[0]!, MAX_SUMMARY_CHARS),
+      ...(typeof task['start_time'] === 'number' ? { startedAt: task['start_time'] } : {}),
+    }));
+
+// Its response lists the commands before the first message; `commands_changed` then keeps the list current.
+const INITIALIZE_ID = 'sandy-initialize';
+
+const commandsOf = (value: unknown): AgentCommand[] =>
+  list(value)
+    .filter(isObject)
+    .filter((command) => str(command['name']))
+    .map((command) => {
+      const argumentHint = str(command['argumentHint']);
+      const aliases = list(command['aliases']).map(str).filter(Boolean);
+      return {
+        name: `/${str(command['name'])}`,
+        description: clip(str(command['description']).split('\n')[0]!, MAX_SUMMARY_CHARS),
+        ...(argumentHint ? { argumentHint } : {}),
+        ...(aliases.length > 0 ? { aliases } : {}),
+      };
+    });
+
+// The output of a command like /usage comes from the CLI, not the model: plain lines, which markdown would join.
+const keepLines = (text: string): string => text.replace(/(\S)[ \t]*\n(?=[^\n])/g, '$1  \n');
+
+// What a subagent did stays out of the conversation, except the files it changed.
+const fromSubagent = (events: FeedEvent[]): FeedEvent[] =>
+  events.flatMap((event) => (event.type === 'file-edit' || event.type === 'tool-result' ? [{ ...event, subagent: true as const }] : []));
+
 interface Pending {
   tool: string;
   input: Json;
@@ -78,6 +118,8 @@ interface Pending {
 class ClaudeStreamCodec implements AgentCodec {
   // can_use_tool requests not answered yet: allowing one sends its input back.
   private readonly pending = new Map<string, Pending>();
+  // Tasks seen in the background and not ended yet: foreground ones report their end too, and are left out.
+  private readonly background = new Map<string, BackgroundTask>();
   private sessionId: string | undefined;
 
   constructor(private readonly resumeId: string | undefined) {}
@@ -87,7 +129,7 @@ class ClaudeStreamCodec implements AgentCodec {
   }
 
   initialLines(): string[] {
-    return [];
+    return [JSON.stringify({ type: 'control_request', request_id: INITIALIZE_ID, request: { subtype: 'initialize' } })];
   }
 
   conversationId(): string | undefined {
@@ -137,19 +179,61 @@ class ClaudeStreamCodec implements AgentCodec {
   private decodeReceived(message: Json): FeedEvent[] {
     switch (message['type']) {
       case 'system':
-        if (message['subtype'] === 'init' && typeof message['session_id'] === 'string') this.sessionId = message['session_id'];
-        return [];
+        return this.systemMessage(message);
       case 'assistant':
-        return isObject(message['message']) ? list(message['message']['content']).filter(isObject).flatMap((block) => this.assistantBlock(block)) : [];
-      case 'user':
-        return isObject(message['message']) ? list(message['message']['content']).filter(isObject).flatMap(toolResult) : [];
+      case 'user': {
+        if (!isObject(message['message'])) return [];
+        const blocks = list(message['message']['content']).filter(isObject);
+        const local = message['message']['model'] === '<synthetic>';
+        const events = message['type'] === 'user' ? blocks.flatMap(toolResult) : blocks.flatMap((block) => this.assistantBlock(local && block['type'] === 'text' ? { ...block, text: keepLines(str(block['text'])) } : block));
+        return str(message['parent_tool_use_id']) ? fromSubagent(events) : events;
+      }
       case 'result':
         return [{ type: 'turn-ended', isError: message['is_error'] === true }];
+      case 'control_response': {
+        const response = message['response'];
+        if (!isObject(response) || response['request_id'] !== INITIALIZE_ID || !isObject(response['response'])) return [];
+        return [{ type: 'commands-changed', commands: commandsOf(response['response']['commands']) }];
+      }
+      case 'conversation_reset':
+        // `/clear` says nothing else.
+        return [{ type: 'notice', text: 'Conversation cleared: the agent no longer sees what is above.' }];
       case 'control_request':
         return this.controlRequest(message);
       case 'control_cancel_request': {
         const requestId = str(message['request_id']);
         return this.pending.delete(requestId) ? [{ type: 'request-resolved', requestId, outcome: 'cancelled' }] : [];
+      }
+      default:
+        return [];
+    }
+  }
+
+  private systemMessage(message: Json): FeedEvent[] {
+    const id = str(message['task_id']);
+    switch (message['subtype']) {
+      case 'init':
+        if (typeof message['session_id'] === 'string') this.sessionId = message['session_id'];
+        return [];
+      case 'commands_changed':
+        return [{ type: 'commands-changed', commands: commandsOf(message['commands']) }];
+      case 'background_tasks_changed': {
+        const tasks = backgroundTasks(message['tasks']);
+        for (const task of tasks) this.background.set(task.id, task);
+        return [{ type: 'tasks-changed', tasks }];
+      }
+      case 'task_progress': {
+        const text = str(message['summary']) || str(message['description']);
+        return this.background.has(id) && text ? [{ type: 'task-progress', id, text: clip(text.split('\n')[0]!, MAX_SUMMARY_CHARS) }] : [];
+      }
+      case 'task_notification': {
+        const task = this.background.get(id);
+        if (!task) return [];
+        this.background.delete(id);
+        const outcome = message['status'] === 'failed' || message['status'] === 'stopped' ? message['status'] : 'completed';
+        const usage = message['usage'];
+        const durationMs = message['duration_ms'] ?? (isObject(usage) ? usage['duration_ms'] : undefined);
+        return [{ type: 'task-ended', kind: task.kind, title: task.title, outcome, ...(typeof durationMs === 'number' ? { durationMs } : {}) }];
       }
       default:
         return [];
@@ -166,7 +250,8 @@ class ClaudeStreamCodec implements AgentCodec {
     if (name === 'AskUserQuestion') return [];
     const edits = fileEdits(name, input);
     if (edits) return [{ type: 'file-edit', id, tool: name, path: str(input['file_path']), edits }];
-    return [{ type: 'tool-call', id, name, summary: summarize(input) }];
+    const command = str(input['command']);
+    return [{ type: 'tool-call', id, name, summary: summarize(input), ...(command ? { command } : {}) }];
   }
 
   private controlRequest(message: Json): FeedEvent[] {

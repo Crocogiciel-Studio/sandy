@@ -63,7 +63,7 @@ export interface SandboxProvider {
   isCloned(request: { name: string; projectPath: string }): Promise<boolean>;
   // Never rejects: false also when sbx fails.
   fileExists(request: { sandboxName: string; path: string }): Promise<boolean>;
-  // `clone` and `kits` only matter for a new sandbox; same for `prepare`. Throws on an unknown kit.
+  // `clone` and `kits` are for a new sandbox: pass no clone and empty kits for an existing one. Same for `prepare`. Throws on an unknown kit.
   sessionCommand(request: NewSandbox): SessionCommand;
   // Creates the sandbox (kits included) or restarts it, without starting a session. Rejects when sbx fails, `signal` aborts or a kit is unknown.
   prepare(request: NewSandbox, progress?: PrepareProgress): Promise<void>;

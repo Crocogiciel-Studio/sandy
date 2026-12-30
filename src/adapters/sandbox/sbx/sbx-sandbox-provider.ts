@@ -59,7 +59,7 @@ export class SbxSandboxProvider implements SandboxProvider {
   constructor(
     private readonly run: RunSbx = runSbx,
     // Holds the kits shipped with the app, one directory each: sbx builds them when it creates a sandbox,
-    // and ignores --kit on an existing one.
+    // and may refuse to resolve them again for an existing one.
     private readonly kitsDir = 'kits',
     // Receives what sbx printed when sandy concluded "signed out", to find out why it did.
     private readonly traceSignedOut: (report: string) => void = () => undefined,

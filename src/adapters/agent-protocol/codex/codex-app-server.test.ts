@@ -38,16 +38,35 @@ describe('codexAppServer', () => {
 
   it('starts with the handshake and a new thread, as the fixture does', () => {
     const sent = fixture.filter(({ stream }) => stream === 'in').slice(0, 3).map(({ line }) => JSON.parse(line) as unknown);
-    expect(lines(protocol.open({ cwd: '/workspace/demo' }).initialLines())).toEqual(sent);
+    expect(lines(protocol.open({ cwd: '/workspace/demo' }).initialLines()).slice(0, 3)).toEqual(sent);
   });
 
   it('resumes a thread by id, known before Codex says it', () => {
     const codec = protocol.open({ cwd: '/p', resumeId: THREAD_ID });
-    expect(lines(codec.initialLines()).at(-1)).toEqual({ id: 's-1', method: 'thread/resume', params: { threadId: THREAD_ID, excludeTurns: true } });
+    expect(lines(codec.initialLines())[2]).toEqual({ id: 's-1', method: 'thread/resume', params: { threadId: THREAD_ID, excludeTurns: true } });
     expect(codec.conversationId()).toBe(THREAD_ID);
     expect(lines(codec.encode({ type: 'message', text: 'go on' }))).toEqual([
-      { id: 's-2', method: 'turn/start', params: { threadId: THREAD_ID, input: [{ type: 'text', text: 'go on', text_elements: [] }] } },
+      { id: 's-3', method: 'turn/start', params: { threadId: THREAD_ID, input: [{ type: 'text', text: 'go on', text_elements: [] }] } },
     ]);
+  });
+
+  // Shapes captured from codex-cli 0.180.0.
+  it('lists the enabled skills, and stays silent on a Codex without them', () => {
+    const open = () => {
+      const codec = protocol.open({ cwd: '/p' });
+      const sent = codec.initialLines();
+      sent.forEach((line) => codec.decode('in', line));
+      expect(JSON.parse(sent.at(-1)!)).toEqual({ id: 's-2', method: 'skills/list', params: { cwds: ['/p'] } });
+      return codec;
+    };
+    const skills = [
+      { name: 'demo', description: 'Says hello.', path: '/s/SKILL.md', scope: 'user', enabled: true, pluginId: null },
+      { name: 'off', description: '', path: '/o/SKILL.md', scope: 'user', enabled: false, pluginId: null },
+    ];
+    expect(open().decode('out', JSON.stringify({ id: 's-2', result: { data: [{ cwd: '/p', skills, errors: [] }] } }))).toEqual([
+      { type: 'commands-changed', commands: [{ name: '$demo', description: 'Says hello.' }] },
+    ]);
+    expect(open().decode('out', JSON.stringify({ id: 's-2', error: { code: -32601, message: 'unknown method' } }))).toEqual([]);
   });
 
   describe('replaying the fixture', () => {
@@ -88,7 +107,7 @@ describe('codexAppServer', () => {
     });
 
     it('shows a command with its output', () => {
-      expect(events).toContainEqual({ type: 'tool-call', id: 'call_1', name: 'Command', summary: 'pnpm test' });
+      expect(events).toContainEqual({ type: 'tool-call', id: 'call_1', name: 'Command', summary: 'pnpm test', command: 'pnpm test' });
       expect(events).toContainEqual({ type: 'tool-result', callId: 'call_1', isError: false, text: '12 passed\n', truncated: false });
     });
 
@@ -225,7 +244,7 @@ describe('codexAppServer', () => {
     const output = 'x'.repeat(MAX_RESULT_CHARS + 10);
     const item = { type: 'commandExecution', id: 'c', command: 'make\nmore', status: 'failed', aggregatedOutput: output, exitCode: 2 };
     const events: FeedEvent[] = protocol.open({ cwd: '/p' }).decode('out', JSON.stringify({ method: 'item/completed', params: { item } }));
-    expect(events[0]).toEqual({ type: 'tool-call', id: 'c', name: 'Command', summary: 'make' });
+    expect(events[0]).toEqual({ type: 'tool-call', id: 'c', name: 'Command', summary: 'make', command: 'make\nmore' });
     expect(events[1]).toMatchObject({ type: 'tool-result', callId: 'c', isError: true, truncated: true });
     expect((events[1] as { text: string }).text).toHaveLength(MAX_RESULT_CHARS);
   });

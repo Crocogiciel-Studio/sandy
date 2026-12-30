@@ -6,6 +6,11 @@ const run = (...events: FeedEvent[]) => reduceFeed(EMPTY_FEED, events);
 const ask: FeedEvent = { type: 'permission-request', requestId: 'r1', tool: 'Bash', summary: 'rm -rf dist' };
 
 describe('reduceFeed', () => {
+  it('keeps the latest list of commands, which is not activity', () => {
+    const list = (name: string): FeedEvent => ({ type: 'commands-changed', commands: [{ name, description: '' }] });
+    expect(run(list('/a'), list('/b'))).toEqual({ ...EMPTY_FEED, commands: [{ name: '/b', description: '' }] });
+  });
+
   it('waits for the first message', () => {
     expect(EMPTY_FEED.activity).toBe('waiting');
   });
@@ -107,6 +112,38 @@ describe('reduceFeed', () => {
     const started = performance.now();
     expect(reduceFeed(EMPTY_FEED, events).items).toHaveLength(50_000);
     expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe('background tasks', () => {
+  const task = { id: 'b1', kind: 'agent', title: 'Explore', startedAt: 1 } as const;
+  const started: FeedEvent = { type: 'tasks-changed', tasks: [task] };
+
+  it('keeps them running after the turn ends, with their latest progress', () => {
+    const state = run(started, { type: 'task-progress', id: 'b1', text: 'Reading' }, { type: 'turn-ended', isError: false }, started);
+    expect(state.activity).toBe('waiting');
+    expect(state.tasks).toEqual([{ ...task, progress: 'Reading' }]);
+    expect(reduceFeed(state, [{ type: 'tasks-changed', tasks: [] }]).tasks).toEqual([]);
+  });
+
+  it('shows their end in the thread without making the agent work', () => {
+    const ended: FeedEvent = { type: 'task-ended', kind: 'agent', title: 'Explore', outcome: 'completed' };
+    const state = run({ type: 'turn-ended', isError: false }, ended);
+    expect(state.items).toEqual([ended]);
+    expect(state.activity).toBe('waiting');
+  });
+
+  it('attaches what a subagent edits after the turn, which is still over', () => {
+    const edit: FeedEvent = { type: 'file-edit', id: 'e', tool: 'Edit', path: '/a', edits: [], subagent: true };
+    const state = run(edit, { type: 'turn-ended', isError: false }, { type: 'tool-result', callId: 'e', isError: false, text: '', truncated: false, subagent: true });
+    expect(state.activity).toBe('waiting');
+    expect(state.items).toEqual([{ ...edit, result: { isError: false, text: '', truncated: false } }]);
+  });
+
+  it('remembers a turn that ended on an error until the next one', () => {
+    const state = run({ type: 'turn-ended', isError: true });
+    expect(state.failed).toBe(true);
+    expect(reduceFeed(state, [{ type: 'user-message', text: 'retry' }]).failed).toBe(false);
   });
 });
 

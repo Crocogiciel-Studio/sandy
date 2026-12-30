@@ -41,7 +41,7 @@ describe('claudeStream', () => {
       'stdio',
     ]);
     expect(claudeStream.open({ cwd: '/p', resumeId: 'abc' }).args().slice(-2)).toEqual(['--resume', 'abc']);
-    expect(claudeStream.open({ cwd: '/p' }).initialLines()).toEqual([]);
+    expect(claudeStream.open({ cwd: '/p' }).initialLines().map((line) => JSON.parse(line) as unknown)).toEqual([{ type: 'control_request', request_id: 'sandy-initialize', request: { subtype: 'initialize' } }]);
   });
 
   describe('replaying the fixture', () => {
@@ -84,6 +84,29 @@ describe('claudeStream', () => {
       const call = events.find((event) => event.type === 'tool-call');
       expect(call).toMatchObject({ name: 'Bash', summary: 'echo hi' });
       expect(events).toContainEqual({ type: 'tool-result', callId: (call as { id: string }).id, isError: false, text: 'hi', truncated: false });
+    });
+
+    // Shapes captured from Claude Code 2.1.358.
+    it('lists the commands, first and when they change, and says when /clear emptied the conversation', () => {
+      const codec = claudeStream.open({ cwd: '/' });
+      const receive = (message: object) => codec.decode('out', JSON.stringify(message));
+      const commands = [{ name: 'clear', description: 'Start over', argumentHint: '[name]', aliases: ['reset'], builtin: true }, { name: 'dev:plan', description: 'Plan', argumentHint: '' }];
+      const expected = [{ type: 'commands-changed', commands: [{ name: '/clear', description: 'Start over', argumentHint: '[name]', aliases: ['reset'] }, { name: '/dev:plan', description: 'Plan' }] }];
+      expect(receive({ type: 'control_response', response: { subtype: 'success', request_id: 'sandy-initialize', response: { commands } } })).toEqual(expected);
+      expect(receive({ type: 'system', subtype: 'commands_changed', commands })).toEqual(expected);
+      expect(receive({ type: 'conversation_reset', trigger: 'clear' })).toEqual([{ type: 'notice', text: expect.stringContaining('cleared') as string }]);
+    });
+
+    it('keeps the lines of a local command output, and leaves the model text alone', () => {
+      const say = (model: string) => claudeStream.open({ cwd: '/' }).decode('out', JSON.stringify({ type: 'assistant', message: { model, content: [{ type: 'text', text: 'a\nb\n\nc' }] } }));
+      expect(say('<synthetic>')).toEqual([{ type: 'agent-text', text: 'a  \nb\n\nc' }]);
+      expect(say('claude-opus-5-6')).toEqual([{ type: 'agent-text', text: 'a\nb\n\nc' }]);
+    });
+
+    it('keeps the whole command of a call its summary cuts', () => {
+      const command = 'cat <<EOF\nhello\nEOF';
+      const line = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command } }] } });
+      expect(claudeStream.open({ cwd: '/' }).decode('out', line)).toEqual([{ type: 'tool-call', id: 't', name: 'Bash', summary: 'cat <<EOF', command }]);
     });
 
     it('turns Write and Edit into file edits', () => {
@@ -136,6 +159,44 @@ describe('claudeStream', () => {
     it('keeps a request open when its answer is not in the history yet', () => {
       const askedAt = fixture.findIndex(({ line }) => line.includes('"tool_name":"AskUserQuestion"'));
       expect(unresolved(replay(fixture.slice(0, askedAt + 1)).events)).toEqual([question]);
+    });
+  });
+
+  // Real capture of Claude Code 2.1.358: a background command and a background subagent that outlive the turn.
+  describe('background work', () => {
+    const lines = readFileSync(join(import.meta.dirname, '__fixtures__/background.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as TranscriptEntry);
+    const { events } = replay(lines);
+
+    it('follows the running tasks', () => {
+      const running = events.flatMap((event) => (event.type === 'tasks-changed' ? [event.tasks.map((task) => `${task.kind}: ${task.title}`)] : []));
+      const command = 'command: Sleep 12 seconds then echo done';
+      expect(running).toEqual([[command], [command, 'agent: Run echo hi'], [command], []]);
+      expect(events).toContainEqual({ type: 'task-progress', id: expect.any(String), text: 'Running Print hi via echo' });
+    });
+
+    it('reports how each one ended', () => {
+      expect(events.filter((event) => event.type === 'task-ended')).toEqual([
+        { type: 'task-ended', kind: 'agent', title: 'Run echo hi', outcome: 'completed', durationMs: 2991 },
+        { type: 'task-ended', kind: 'command', title: 'Sleep 12 seconds then echo done', outcome: 'completed', durationMs: 12006 },
+      ]);
+    });
+
+    it('keeps the words and commands of a subagent out of the conversation', () => {
+      expect(events.flatMap((event) => (event.type === 'agent-text' ? [event.text] : []))).toEqual(['launched', 'ok', 'ok']);
+      expect(events.filter((event) => event.type === 'tool-call')).toHaveLength(2);
+    });
+
+    it('keeps the files a subagent changed', () => {
+      const line = { type: 'assistant', parent_tool_use_id: 'a', message: { content: [{ type: 'tool_use', id: 't', name: 'Write', input: { file_path: '/p/a', content: 'x' } }] } };
+      expect(claudeStream.open({ cwd: '/p' }).decode('out', JSON.stringify(line))).toEqual([
+        { type: 'file-edit', id: 't', tool: 'Write', path: '/p/a', edits: [{ oldText: '', newText: 'x' }], subagent: true },
+      ]);
+    });
+
+    it('ignores the end of a foreground task and housekeeping tasks', () => {
+      const codec = claudeStream.open({ cwd: '/p' });
+      expect(codec.decode('out', '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"h","task_type":"local_bash","description":"watch","ambient":true}]}')).toEqual([{ type: 'tasks-changed', tasks: [] }]);
+      expect(codec.decode('out', '{"type":"system","subtype":"task_notification","task_id":"f","status":"completed","summary":""}')).toEqual([]);
     });
   });
 

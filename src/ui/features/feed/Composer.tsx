@@ -1,16 +1,32 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
-import type { ActionResult, PrepareDropResult } from '../../../contracts/api';
+import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
+import type { ActionResult, AgentCommand, PrepareDropResult } from '../../../contracts/api';
 import { formatDroppedPaths } from '../terminal/dropped-paths';
 import { MAX_IMAGE_BYTES, PASTABLE_IMAGES } from '../terminal/Terminal';
+import { awaitingArguments, suggestCommands } from './command-menu';
+import { CommandMenu } from './CommandMenu';
 
 const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
-// Enter sends, Shift+Enter adds a line. Files dropped anywhere on `dropTarget` and pasted images become sandbox paths in the text.
-export function Composer({ sessionId, ended, dropTarget }: { sessionId: string; ended: boolean; dropTarget: RefObject<HTMLElement | null> }) {
+interface ComposerProps {
+  sessionId: string;
+  ended: boolean;
+  commands: readonly AgentCommand[];
+  dropTarget: RefObject<HTMLElement | null>;
+}
+
+// Enter sends, Shift+Enter adds a line, "/" lists the agent's commands. Files dropped anywhere on `dropTarget` and pasted images become sandbox paths in the text.
+export function Composer({ sessionId, ended, commands, dropTarget }: ComposerProps) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   const field = useRef<HTMLTextAreaElement>(null);
+  const menuId = useId();
+  const [caret, setCaret] = useState(0);
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const suggested = useMemo(() => (ended || dismissed ? [] : suggestCommands(commands, text.slice(0, caret))), [commands, text, caret, ended, dismissed]);
+  const selected = suggested[Math.min(active, suggested.length - 1)];
+  const awaited = awaitingArguments(commands, text);
 
   async function send(): Promise<void> {
     if (!text.trim() || sending || ended) return;
@@ -39,7 +55,30 @@ export function Composer({ sessionId, ended, dropTarget }: { sessionId: string; 
       .catch((cause: unknown) => setError(messageOf(cause)));
   }
 
+  // Replaces what was typed of the name, and leaves the caret where its arguments go.
+  function complete(command: AgentCommand): void {
+    const completed = `${command.name} `;
+    setText(completed + text.slice(caret).trimStart());
+    setCaret(completed.length);
+    requestAnimationFrame(() => field.current?.setSelectionRange(completed.length, completed.length));
+  }
+
+  // True when the key was for the list of commands.
+  function onMenuKey(event: KeyboardEvent<HTMLTextAreaElement>): boolean {
+    if (!selected || event.nativeEvent.isComposing || event.shiftKey) return false;
+    const at = suggested.indexOf(selected);
+    if (event.key === 'ArrowDown') setActive((at + 1) % suggested.length);
+    else if (event.key === 'ArrowUp') setActive((at - 1 + suggested.length) % suggested.length);
+    else if (event.key === 'Escape') setDismissed(true);
+    // A name typed in full is sent by Enter, like any message.
+    else if (event.key === 'Tab' || (event.key === 'Enter' && text.trim() !== selected.name)) complete(selected);
+    else return false;
+    event.preventDefault();
+    return true;
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (onMenuKey(event)) return;
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     void send();
@@ -89,15 +128,32 @@ export function Composer({ sessionId, ended, dropTarget }: { sessionId: string; 
           {error}
         </p>
       )}
+      {selected && <CommandMenu id={menuId} commands={suggested} active={suggested.indexOf(selected)} onHover={setActive} onPick={complete} />}
+      {awaited && (
+        <p className="feed-command-awaited">
+          {awaited.name} <span className="feed-command-hint">{awaited.argumentHint}</span>
+        </p>
+      )}
       <div className="feed-composer-row">
         <textarea
           ref={field}
           rows={1}
           aria-label="Message to the agent"
-          placeholder={ended ? 'Session ended' : 'Message the agent'}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={selected !== undefined}
+          aria-controls={selected ? menuId : undefined}
+          aria-activedescendant={selected ? `${menuId}-${suggested.indexOf(selected)}` : undefined}
+          placeholder={ended ? 'Session ended' : commands.length > 0 ? 'Message the agent, or type / for commands' : 'Message the agent'}
           value={text}
           disabled={ended}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            setCaret(event.target.selectionStart);
+            setActive(0);
+            setDismissed(false);
+          }}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
