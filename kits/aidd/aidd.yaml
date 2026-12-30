@@ -17,12 +17,13 @@ integrates: ["claude", "codex"]
 
 capabilities:
   # The CLI comes from npm and the plugins from an archive GitHub may redirect to codeload; `aidd sync` fetches both again.
+  # github.com at runtime: Claude's own kit does not allow it, and the agent pushes and opens pull requests there.
   - type: com.docker.sandbox/network-policy@1
     config:
       install:
         allow: [registry.npmjs.org, api.github.com, codeload.github.com]
       runtime:
-        allow: [registry.npmjs.org, api.github.com, codeload.github.com]
+        allow: [github.com, registry.npmjs.org, api.github.com, codeload.github.com]
 
   - type: com.docker.sandbox/lifecycle@1
     config:
@@ -38,8 +39,16 @@ capabilities:
             fi
             # Node's fetch ignores HTTP(S)_PROXY without NODE_USE_ENV_PROXY.
             # Plugins are named because `recommended` leaves out aidd-ui, flagged alpha upstream.
-            NODE_USE_ENV_PROXY=1 npx -y @ai-driven-dev/cli@5 setup --global --source remote --ide "$agent" --yes \
-              --plugins aidd-context,aidd-refine,aidd-dev,aidd-vcs,aidd-pm,aidd-orchestrator,aidd-ui
+            # Retried: a brief GitHub or npm failure would otherwise fail the whole sandbox.
+            for attempt in 1 2 3; do
+              if NODE_USE_ENV_PROXY=1 npx -y @ai-driven-dev/cli@5 setup --global --source remote --ide "$agent" --yes \
+                --plugins aidd-context,aidd-refine,aidd-dev,aidd-vcs,aidd-pm,aidd-orchestrator,aidd-ui
+              then exit 0
+              fi
+              echo "AIDD install attempt $attempt failed." >&2
+              sleep 5
+            done
+            exit 1
           user: agent
           env: [HTTP_PROXY, HTTPS_PROXY, NO_PROXY, SSL_CERT_FILE, NODE_EXTRA_CA_CERTS]
           description: "Install the AIDD plugins for the sandbox's agent"
