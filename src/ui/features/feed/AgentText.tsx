@@ -24,23 +24,29 @@ function CodeFence({ children }: { children?: ReactNode }) {
   );
 }
 
-// A command or a path in a sentence: a click copies it, a selection stays a selection.
+// A command or a path in a sentence: a click copies it (the bubble in app.css says so), a selection stays a selection.
 function InlineCode({ children }: { children?: ReactNode }) {
   const [state, copy] = useCopy();
   return (
-    <code data-copy={state} title={state === 'copied' ? 'Copied' : 'Click to copy'} onClick={() => window.getSelection()?.isCollapsed !== false && copy(textIn(children))}>
+    <code data-copy={state} onClick={() => window.getSelection()?.isCollapsed !== false && copy(textIn(children))}>
       {children}
     </code>
   );
 }
 
-// Links and images never navigate or load: the address is shown on hover.
+// Web links open in the system browser (the shell denies the window and checks the scheme). Anything else has
+// nowhere to go, and images never load: their address is shown on hover.
 const COMPONENTS: Components = {
-  a: ({ href, children }) => (
-    <span className="feed-link" title={href}>
-      {children}
-    </span>
-  ),
+  a: ({ href, children }) =>
+    href && /^https?:\/\//i.test(href) ? (
+      <a href={href} target="_blank" rel="noreferrer" title={href}>
+        {children}
+      </a>
+    ) : (
+      <span className="feed-link" title={href}>
+        {children}
+      </span>
+    ),
   img: ({ src, alt }) => (
     <span className="feed-link" title={typeof src === 'string' ? src : undefined}>
       {alt || 'image'}

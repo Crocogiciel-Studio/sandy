@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { CopyButton } from '../clipboard/CopyButton';
 import { AgentText } from './AgentText';
 import { blocksOf, type Turn } from './feed-turns';
+import { TaskEnded } from './StatusBar';
 import { WorkLog } from './WorkLog';
 
 interface FeedTurnProps {
@@ -52,6 +53,7 @@ export const FeedTurn = memo(function FeedTurn({ turn, live, projectPath }: Feed
                   {block.item.text}
                 </p>
               );
+            if (block.item.type === 'task-ended') return <TaskEnded key={index} task={block.item} />;
             if (!block.item.outcome) return null;
             return (
               <p key={index} className="feed-resolved">

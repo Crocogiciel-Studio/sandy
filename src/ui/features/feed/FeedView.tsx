@@ -10,6 +10,7 @@ import { openRequestsOf } from './feed-state';
 import { turnsOf } from './feed-turns';
 import type { FeedSession } from './open-feed';
 import { RequestCard } from './RequestCard';
+import { StatusBar } from './StatusBar';
 
 // Within this distance of the bottom, the thread follows new entries.
 const STICK_PX = 32;
@@ -40,7 +41,7 @@ export function FeedView({ session, visible, ended, title, provisional, projectP
   useLayoutEffect(() => {
     const element = thread.current;
     if (element && visible && atBottom.current) element.scrollTop = element.scrollHeight;
-  }, [feed, visible, requests.length, blocked.length]);
+  }, [feed, visible, requests.length, blocked.length, feed.tasks.length]);
 
   return (
     <div ref={frame} className="feed" data-state={ended ? 'ended' : 'running'} hidden={!visible}>
@@ -59,6 +60,7 @@ export function FeedView({ session, visible, ended, title, provisional, projectP
           <FeedTurn key={turn.start} turn={turn} live={!ended && feed.activity !== 'waiting' && index === turns.length - 1} projectPath={projectPath} />
         ))}
       </div>
+      <StatusBar feed={feed} ended={ended} />
       {requests.map((request) => (
         <RequestCard key={request.requestId} sessionId={session.id} request={request} />
       ))}

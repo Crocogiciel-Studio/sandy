@@ -1,11 +1,11 @@
-import type { FeedEvent, RequestOutcome } from '../../../contracts/api';
+import type { BackgroundTask, FeedEvent, RequestOutcome } from '../../../contracts/api';
 
-export type ToolResult = Omit<Extract<FeedEvent, { type: 'tool-result' }>, 'type' | 'callId'>;
+export type ToolResult = Omit<Extract<FeedEvent, { type: 'tool-result' }>, 'type' | 'callId' | 'subagent'>;
 
 // What the view shows: events, with each result attached to its call and each request's outcome.
 // `stopped`: the turn ended before the call got a result.
 export type FeedItem =
-  | Extract<FeedEvent, { type: 'user-message' | 'agent-text' | 'notice' }>
+  | Extract<FeedEvent, { type: 'user-message' | 'agent-text' | 'notice' | 'task-ended' }>
   | (Extract<FeedEvent, { type: 'tool-call' | 'file-edit' }> & { result?: ToolResult; stopped?: true })
   | (Extract<FeedEvent, { type: 'permission-request' | 'question' }> & { outcome?: RequestOutcome });
 
@@ -19,10 +19,16 @@ export interface FeedState {
   // Requests the agent is blocked on, oldest first.
   openRequests: readonly string[];
   activity: FeedActivity;
+  // The last turn ended on an error.
+  failed: boolean;
+  // Still running, whether or not the agent's turn is over. `progress`: the latest step reported.
+  tasks: readonly RunningTask[];
 }
 
+export type RunningTask = BackgroundTask & { progress?: string };
+
 // A new conversation waits for the user's first message.
-export const EMPTY_FEED: FeedState = { items: [], pending: [], openRequests: [], activity: 'waiting' };
+export const EMPTY_FEED: FeedState = { items: [], pending: [], openRequests: [], activity: 'waiting', failed: false, tasks: [] };
 
 type ToolItem = Extract<FeedItem, { type: 'tool-call' | 'file-edit' }>;
 export type OpenRequest = Extract<FeedItem, { type: 'permission-request' | 'question' }>;
@@ -36,8 +42,9 @@ export function reduceFeed(state: FeedState, events: readonly FeedEvent[]): Feed
   const items = [...state.items];
   let pending = [...state.pending];
   let openRequests = [...state.openRequests];
-  let activity = state.activity;
+  let { activity, failed, tasks } = state;
   const work = () => {
+    failed = false;
     activity = openRequests.length > 0 ? 'attention' : 'working';
   };
   // Replaces each pending item `settle` returns a new value for, and stops waiting on it.
@@ -59,9 +66,10 @@ export function reduceFeed(state: FeedState, events: readonly FeedEvent[]): Feed
       case 'file-edit':
         pending.push(items.length);
         items.push(event);
-        work();
+        if (!('subagent' in event)) work();
         break;
       case 'notice':
+      case 'task-ended':
         items.push(event);
         break;
       case 'tool-result': {
@@ -69,7 +77,8 @@ export function reduceFeed(state: FeedState, events: readonly FeedEvent[]): Feed
         // A result without a shown call (a question's answer echoed back) has nothing to attach to.
         const { callId, isError, text, truncated } = event;
         settleWhere((item) => (isTool(item) && item.id === callId ? { ...item, result: { isError, text, truncated } } : undefined));
-        work();
+        // A subagent may go on after the turn: that is not the agent working.
+        if (!event.subagent) work();
         break;
       }
       case 'permission-request':
@@ -87,13 +96,25 @@ export function reduceFeed(state: FeedState, events: readonly FeedEvent[]): Feed
         break;
       case 'turn-ended':
         // The turn is over: whatever the agent still asked is moot, and calls without a result stopped.
-        settleWhere((item) => (isRequest(item) ? { ...item, outcome: 'cancelled' } : isTool(item) ? { ...item, stopped: true } : undefined));
+        settleWhere((item) => (isRequest(item) ? { ...item, outcome: 'cancelled' } : isTool(item) && !('subagent' in item) ? { ...item, stopped: true } : undefined));
         openRequests = [];
         activity = 'waiting';
+        failed = event.isError;
+        break;
+      case 'tasks-changed': {
+        const known = tasks;
+        tasks = event.tasks.map((task) => {
+          const progress = known.find((one) => one.id === task.id)?.progress;
+          return progress ? { ...task, progress } : task;
+        });
+        break;
+      }
+      case 'task-progress':
+        tasks = tasks.map((task) => (task.id === event.id ? { ...task, progress: event.text } : task));
         break;
     }
   }
-  return { items, pending, openRequests, activity };
+  return { items, pending, openRequests, activity, failed, tasks };
 }
 
 // The requests still waiting for the user, oldest first.

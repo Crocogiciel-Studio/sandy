@@ -145,6 +145,44 @@ describe('claudeStream', () => {
     });
   });
 
+  // Real capture of Claude Code 2.1.358: a background command and a background subagent that outlive the turn.
+  describe('background work', () => {
+    const lines = readFileSync(join(import.meta.dirname, '__fixtures__/background.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as TranscriptEntry);
+    const { events } = replay(lines);
+
+    it('follows the running tasks', () => {
+      const running = events.flatMap((event) => (event.type === 'tasks-changed' ? [event.tasks.map((task) => `${task.kind}: ${task.title}`)] : []));
+      const command = 'command: Sleep 12 seconds then echo done';
+      expect(running).toEqual([[command], [command, 'agent: Run echo hi'], [command], []]);
+      expect(events).toContainEqual({ type: 'task-progress', id: expect.any(String), text: 'Running Print hi via echo' });
+    });
+
+    it('reports how each one ended', () => {
+      expect(events.filter((event) => event.type === 'task-ended')).toEqual([
+        { type: 'task-ended', kind: 'agent', title: 'Run echo hi', outcome: 'completed', durationMs: 2991 },
+        { type: 'task-ended', kind: 'command', title: 'Sleep 12 seconds then echo done', outcome: 'completed', durationMs: 12006 },
+      ]);
+    });
+
+    it('keeps the words and commands of a subagent out of the conversation', () => {
+      expect(events.flatMap((event) => (event.type === 'agent-text' ? [event.text] : []))).toEqual(['launched', 'ok', 'ok']);
+      expect(events.filter((event) => event.type === 'tool-call')).toHaveLength(2);
+    });
+
+    it('keeps the files a subagent changed', () => {
+      const line = { type: 'assistant', parent_tool_use_id: 'a', message: { content: [{ type: 'tool_use', id: 't', name: 'Write', input: { file_path: '/p/a', content: 'x' } }] } };
+      expect(claudeStream.open({ cwd: '/p' }).decode('out', JSON.stringify(line))).toEqual([
+        { type: 'file-edit', id: 't', tool: 'Write', path: '/p/a', edits: [{ oldText: '', newText: 'x' }], subagent: true },
+      ]);
+    });
+
+    it('ignores the end of a foreground task and housekeeping tasks', () => {
+      const codec = claudeStream.open({ cwd: '/p' });
+      expect(codec.decode('out', '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"h","task_type":"local_bash","description":"watch","ambient":true}]}')).toEqual([{ type: 'tasks-changed', tasks: [] }]);
+      expect(codec.decode('out', '{"type":"system","subtype":"task_notification","task_id":"f","status":"completed","summary":""}')).toEqual([]);
+    });
+  });
+
   describe('encode', () => {
     const pendingCodec = () => {
       const askedAt = fixture.findIndex(({ line }) => line.includes('"tool_name":"AskUserQuestion"'));

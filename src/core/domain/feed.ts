@@ -26,6 +26,17 @@ export interface TextEdit {
 
 export type RequestOutcome = 'allowed' | 'denied' | 'answered' | 'cancelled';
 
+// Work that goes on after the agent's turn ends.
+export interface BackgroundTask {
+  id: string;
+  kind: 'command' | 'agent' | 'other';
+  title: string;
+  // Epoch milliseconds.
+  startedAt?: number;
+}
+
+export type TaskOutcome = 'completed' | 'failed' | 'stopped';
+
 export type FeedEvent =
   | { type: 'user-message'; text: string }
   // Raw markdown.
@@ -33,12 +44,17 @@ export type FeedEvent =
   // `command`: the whole shell command, when the call runs one; `summary` may cut it.
   | { type: 'tool-call'; id: string; name: string; summary: string; command?: string }
   // `callId` links it to its tool-call or file-edit. `truncated`: `text` was cut for display.
-  | { type: 'tool-result'; callId: string; isError: boolean; text: string; truncated: boolean }
-  | { type: 'file-edit'; id: string; tool: string; path: string; edits: readonly TextEdit[] }
+  // `subagent`: a subagent did it, maybe after the turn ended.
+  | { type: 'tool-result'; callId: string; isError: boolean; text: string; truncated: boolean; subagent?: true }
+  | { type: 'file-edit'; id: string; tool: string; path: string; edits: readonly TextEdit[]; subagent?: true }
   | { type: 'permission-request'; requestId: string; tool: string; summary: string; reason?: string }
   | { type: 'question'; requestId: string; questions: readonly Question[] }
   | { type: 'request-resolved'; requestId: string; outcome: RequestOutcome }
   | { type: 'turn-ended'; isError: boolean }
+  // Every background task still running: replaces the previous list.
+  | { type: 'tasks-changed'; tasks: readonly BackgroundTask[] }
+  | { type: 'task-progress'; id: string; text: string }
+  | { type: 'task-ended'; kind: BackgroundTask['kind']; title: string; outcome: TaskOutcome; durationMs?: number }
   // Something sandy or the agent process reports outside the conversation (stderr, truncated history).
   | { type: 'notice'; text: string };
 

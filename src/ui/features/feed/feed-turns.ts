@@ -16,7 +16,7 @@ export type Step = Of<'tool-call' | 'permission-request' | 'agent-text'>;
 export type Block =
   | { type: 'request'; text: string }
   | { type: 'text'; text: string }
-  | { type: 'line'; item: Of<'notice' | 'question'> }
+  | { type: 'line'; item: Of<'notice' | 'question' | 'task-ended'> }
   | { type: 'work'; steps: readonly Step[]; edits: readonly Of<'file-edit'>[] };
 
 export function turnsOf(items: readonly FeedItem[]): Turn[] {
