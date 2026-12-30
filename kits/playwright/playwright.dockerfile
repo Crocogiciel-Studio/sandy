@@ -4,7 +4,8 @@
 # may be a mounted volume).
 FROM node:24-trixie-slim AS node
 
-# The image `sbx run claude` starts from (sbx >= 0.51). It has no node: the sandbox gets it from the node kit.
+# The image `sbx run claude` starts from (sbx >= 0.51); the Codex one shares its Debian base.
+# It has no node: the sandbox gets it from the node kit.
 FROM docker.io/sbx/claude:latest AS build
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
@@ -36,7 +37,7 @@ RUN set -eux; \
     printf 'export PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright\nexport NODE_PATH=/opt/playwright/node_modules${NODE_PATH:+:$NODE_PATH}\n' > /out/etc/profile.d/playwright-env.sh
 
 # Fails the build, not a user's session, if Chromium cannot launch with that list
-# of libraries: the build base is the image the kit lands on.
+# of libraries: the build base is an image the kit lands on.
 RUN cd /opt/playwright && node -e "\
 const { chromium } = require('playwright');\
 (async () => {\

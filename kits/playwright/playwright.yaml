@@ -1,9 +1,9 @@
 # syntax=docker/sandbox-kit:3
-# Chromium + Playwright for Claude sandboxes, installed with pnpm.
+# Chromium + Playwright for Claude and Codex sandboxes, installed with pnpm.
 #
 # Why not Docker's sbx/playwright: it downloads Chromium from apt on every new
 # sandbox. This kit carries Playwright's own build in its overlay, cached by sbx,
-# and its recipe checks that it launches on the very image the kit lands on.
+# and its recipe checks that it launches on the Claude image, whose Debian base the Codex one shares.
 schemaVersion: "3"
 kind: mixin
 version: "1.0.0"

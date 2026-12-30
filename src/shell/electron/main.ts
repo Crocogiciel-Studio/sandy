@@ -92,9 +92,6 @@ function traceSignedOut(report: string): void {
   appendFile(join(app.getPath('userData'), 'signed-out-trace.log'), entry, () => undefined);
 }
 
-// Directories of `kits/`. `node` serves `aidd` and `playwright`, which require it.
-const CLAUDE_KITS = ['node', 'aidd', 'statusline', 'playwright', 'network'];
-
 function traceLaunch(line: string): void {
   appendFile(join(app.getPath('userData'), 'launch.log'), `${new Date().toISOString()} ${line}\n`, () => undefined);
 }
@@ -114,8 +111,8 @@ async function start(): Promise<void> {
   const feed = registerFeedIpc({ terminal, protocols, live });
   registerTerminalIpc(terminal, feed.isPipe);
   // Kits shipped with the app (electron-builder `extraResources`); sbx builds them from source on sandbox creation.
-  const bundledKit = (name: string): string => join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'kits', name);
-  const sandbox = new SbxSandboxProvider(undefined, CLAUDE_KITS.map(bundledKit), traceSignedOut);
+  const kitsDir = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'kits');
+  const sandbox = new SbxSandboxProvider(undefined, kitsDir, traceSignedOut);
   const preferences = registerPreferencesIpc(new JsonFilePreferencesStore(join(app.getPath('userData'), 'preferences.json')));
   registerSbxIpc({ sandbox, terminal });
   registerSessionIpc({ sandbox, terminal, protocols, feed, preferences, traceLaunch });

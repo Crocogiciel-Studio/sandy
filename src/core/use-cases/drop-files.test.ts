@@ -8,6 +8,7 @@ function fakeSandbox(fail = false, clone?: string[]) {
   const copies: Array<{ sandboxName: string; hostPath: string; sandboxPath: string }> = [];
   const sandbox: SandboxProvider = {
     listAgents: () => [],
+    listKits: () => [],
     checkInstall: async () => ({ version: '0.49.2' }),
     checkSignIn: async () => 'signed-in' as const,
     isCloned: async ({ name }) => (asked.push(`cloned ${name}`), clone !== undefined),

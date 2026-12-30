@@ -7,6 +7,7 @@ function setup(log: PolicyLog = { allowed: [], blocked: [{ host: 'crocogiciel.co
   const allowed: string[] = [];
   const sandbox: SandboxProvider = {
     listAgents: () => [],
+    listKits: () => [],
     checkInstall: async () => ({ version: '0.51.0' }),
     checkSignIn: async () => 'signed-in' as const,
     isCloned: async () => false,

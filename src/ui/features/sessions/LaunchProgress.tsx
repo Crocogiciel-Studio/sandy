@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { LaunchPreset } from './LaunchSession';
 
 // A formatted launch whose sandbox is being prepared, or that failed.
 export interface PendingLaunch {
@@ -8,6 +9,8 @@ export interface PendingLaunch {
   lines: readonly string[];
   cancelling?: true;
   error?: string;
+  // What the form had when it launched a new sandbox.
+  choices?: LaunchPreset;
 }
 
 const elapsed = (since: number): string => {
