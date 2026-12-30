@@ -14,6 +14,9 @@ const HELP: Record<InsertChoice, string> = {
   missing: 'Some of these commands are not in this session: its sandbox probably lacks the AIDD kit. To get them, create a new sandbox with the AIDD kit ticked.',
 };
 
+// It lands at the cursor, and agents read a command only at the start of a message.
+const TERMINAL_INSERT_HELP = `${HELP.insert} In a terminal, insert it before you type anything.`;
+
 interface Props {
   id: string;
   open: boolean;
@@ -95,7 +98,7 @@ export function GuidePanel({ id, open, session, onClose, onInsert }: Props) {
             </h3>
             {help && (
               <p id={helpId} className="guide-help" data-choice={help}>
-                {HELP[help]}
+                {help === 'insert' && session?.view === 'terminal' ? TERMINAL_INSERT_HELP : HELP[help]}
               </p>
             )}
             {list(situation.steps)}

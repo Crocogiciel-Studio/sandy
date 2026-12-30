@@ -37,6 +37,15 @@ describe('prependCommand', () => {
   it('adds nothing to a draft that already starts with it', () => {
     for (const draft of ['/plan', '/plan ', '/plan add a filter', '/plan\nadd']) expect(prependCommand('/plan', draft)).toBe(draft);
   });
+
+  it('replaces an AIDD command left alone', () => {
+    for (const draft of ['/aidd-pm:04-spec', '/aidd-pm:04-spec  ', '$aidd-pm:04-spec ']) expect(prependCommand('/aidd-dev:01-plan', draft)).toBe('/aidd-dev:01-plan ');
+  });
+
+  it('keeps anything else the user may have written', () => {
+    for (const draft of ['/Users/me/a.png', '/Users/me/a.png ', '/aidd-pm:04-spec add a filter', '/aidd-pm:04-spec\nadd', '/clear', '/other:skill'])
+      expect(prependCommand('/aidd-dev:01-plan', draft)).toBe(`/aidd-dev:01-plan ${draft}`);
+  });
 });
 
 describe('awaitingArguments', () => {

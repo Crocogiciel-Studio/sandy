@@ -59,21 +59,18 @@ const REVIEW: GuideStep = {
   skill: 'aidd-dev:05-review',
 };
 
-const SHIP: readonly GuideStep[] = [
-  CHECKS,
-  REVIEW,
-  {
-    what: 'Save the change and send it online',
-    why: 'A commit saves your change with a message that explains it. Adding “push” also sends it to GitHub, or wherever your code is hosted.',
-    skill: 'aidd-vcs:01-commit',
-    example: 'push',
-  },
-  {
-    what: 'Propose the change',
-    why: 'It opens a draft pull request: a page where the change is read and discussed before it joins the project. Push first, this step doesn’t.',
-    skill: 'aidd-vcs:02-pull-request',
-  },
-];
+const COMMIT: GuideStep = {
+  what: 'Save the change and send it online',
+  why: 'A commit saves your change with a message that explains it. Adding “push” also sends it to GitHub, or wherever your code is hosted.',
+  skill: 'aidd-vcs:01-commit',
+  example: 'push',
+};
+
+const PULL_REQUEST: GuideStep = {
+  what: 'Propose the change',
+  why: 'It opens a draft pull request: a page where the change is read and discussed before it joins the project. Push first, this step doesn’t.',
+  skill: 'aidd-vcs:02-pull-request',
+};
 
 const SDLC = 'aidd-orchestrator:01-sdlc';
 
@@ -146,7 +143,10 @@ export const SITUATIONS: readonly Situation[] = [
         skill: 'aidd-dev:02-implement',
         example: 'the plan we just approved',
       },
-      ...SHIP,
+      CHECKS,
+      REVIEW,
+      COMMIT,
+      PULL_REQUEST,
     ],
   },
   {
@@ -207,7 +207,17 @@ export const SITUATIONS: readonly Situation[] = [
     id: 'ship',
     title: 'Check and ship your work',
     hint: 'The change is made, you want to deliver it.',
-    steps: SHIP,
+    steps: [
+      CHECKS,
+      REVIEW,
+      {
+        ...COMMIT,
+        // Nothing before this step creates a branch, and the skill pushes the current one.
+        why: 'A commit saves your change with a message that explains it. Ask for a new branch, a separate line of work, so the main version stays untouched until your change is accepted. “Push” then sends it to GitHub, or wherever your code is hosted.',
+        example: 'on a new branch if I am on the main one, then push',
+      },
+      PULL_REQUEST,
+    ],
   },
   {
     id: 'lost',

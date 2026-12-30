@@ -26,8 +26,13 @@ export function suggestCommands(commands: readonly AgentCommand[], beforeCaret: 
     .map(({ command }) => command);
 }
 
-// A draft with the command in front of it, unless it already starts with it.
-export const prependCommand = (command: string, draft: string): string => (draft.trimStart().split(/\s/, 1)[0] === command ? draft : `${command} ${draft}`);
+const LONE_AIDD_COMMAND = /^\s*[/$]aidd-[\w-]+:[\w-]+\s*$/;
+
+// A draft with the command in front of it, unless it already starts with it. An AIDD command left without a request is replaced.
+export function prependCommand(command: string, draft: string): string {
+  if (draft.trimStart().split(/\s/, 1)[0] === command) return draft;
+  return `${command} ${LONE_AIDD_COMMAND.test(draft) ? '' : draft}`;
+}
 
 // The command just completed, while its arguments are still to type.
 export function awaitingArguments(commands: readonly AgentCommand[], text: string): AgentCommand | undefined {
