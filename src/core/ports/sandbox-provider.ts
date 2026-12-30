@@ -25,6 +25,26 @@ export interface PrepareProgress {
   signal?: AbortSignal;
 }
 
+// Something preinstalled in a new sandbox.
+export interface KitInfo {
+  id: string;
+  label: string;
+  // What it brings, in one line.
+  hint: string;
+  // Ids of the kits it cannot work without: always installed with it.
+  requires: readonly string[];
+}
+
+export interface NewSandbox {
+  agent: string;
+  projectPath: string;
+  name: string;
+  // Works on a private Git clone of the project.
+  clone?: boolean;
+  // Ids from `listKits`: every kit of the agent when missing, none when empty. An unknown one is refused.
+  kits?: readonly string[];
+}
+
 export interface SandboxProvider {
   // The installed sbx version, or undefined when sbx is not installed. Rejects when sbx cannot report it.
   checkInstall(): Promise<{ version: string } | undefined>;
@@ -33,6 +53,8 @@ export interface SandboxProvider {
   // The interactive command that signs in (browser OAuth); it must run in a terminal.
   signInCommand(): SessionCommand;
   listAgents(): readonly string[];
+  // The kits a new sandbox of the agent can have.
+  listKits(agent: string): readonly KitInfo[];
   // Rejects when sandboxes cannot be listed (sbx missing, not signed in...).
   list(): Promise<SandboxInfo[]>;
   // Rejects when the copy fails.
@@ -41,10 +63,10 @@ export interface SandboxProvider {
   isCloned(request: { name: string; projectPath: string }): Promise<boolean>;
   // Never rejects: false also when sbx fails.
   fileExists(request: { sandboxName: string; path: string }): Promise<boolean>;
-  // `clone`: creates the sandbox on a private Git clone of the project. Only for a new one; same for `prepare`.
-  sessionCommand(request: { agent: string; projectPath: string; name: string; clone?: boolean }): SessionCommand;
-  // Creates the sandbox (kits included) or restarts it, without starting a session. Rejects when sbx fails or `signal` aborts.
-  prepare(request: { agent: string; projectPath: string; name: string; clone?: boolean }, progress?: PrepareProgress): Promise<void>;
+  // `clone` and `kits` only matter for a new sandbox; same for `prepare`. Throws on an unknown kit.
+  sessionCommand(request: NewSandbox): SessionCommand;
+  // Creates the sandbox (kits included) or restarts it, without starting a session. Rejects when sbx fails, `signal` aborts or a kit is unknown.
+  prepare(request: NewSandbox, progress?: PrepareProgress): Promise<void>;
   // Runs `argv` in a prepared sandbox, on plain pipes, from the project directory.
   streamCommand(request: { name: string; projectPath: string; argv: readonly string[] }): SessionCommand;
   // Both reject when sbx fails.

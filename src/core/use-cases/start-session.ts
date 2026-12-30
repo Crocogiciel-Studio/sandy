@@ -22,6 +22,8 @@ export interface StartSession {
   view: SessionView;
   // Mounted when missing.
   workspace?: WorkspaceMode;
+  // Every kit of the agent when missing.
+  kits?: readonly string[];
   // Makes the sandbox new instead of the project's usual one.
   suffix?: string;
 }
@@ -41,6 +43,8 @@ export interface AgentSession {
   view: SessionView;
   // Creates the sandbox on a clone; never set for an existing one.
   clone?: boolean;
+  // Kits of a new sandbox, every one of the agent when missing; empty for an existing one.
+  kits?: readonly string[];
   // A conversation of this sandbox's agent to continue in the formatted view.
   resumeId?: string;
 }
@@ -48,7 +52,7 @@ export interface AgentSession {
 // Opens the formatted view when asked and the agent has a protocol, a terminal on `terminalCommand` otherwise.
 export async function openAgentSession(
   deps: SessionDeps,
-  { agent, name, projectPath, cols, rows, view, clone = false, resumeId }: AgentSession,
+  { agent, name, projectPath, cols, rows, view, clone = false, kits, resumeId }: AgentSession,
   terminalCommand: () => { command: string; args: string[] },
 ): Promise<OpenedSession> {
   const protocol = view === 'formatted' ? deps.protocols.find((one) => one.agent === agent) : undefined;
@@ -58,7 +62,7 @@ export async function openAgentSession(
     return { id: await deps.terminal.open({ command, args, cwd: projectPath, cols, rows, meta: { ...meta, view: 'terminal' } }) };
   }
   // sbx exec needs a running sandbox, and `sbx run -d` creates it with its kits.
-  await deps.sandbox.prepare({ agent, projectPath, name, clone }, deps.progress);
+  await deps.sandbox.prepare({ agent, projectPath, name, clone, kits }, deps.progress);
   deps.progress?.signal?.throwIfAborted();
   const codec = protocol.open({ cwd: projectPath, ...(resumeId ? { resumeId } : {}) });
   const { command, args } = deps.sandbox.streamCommand({ name, projectPath, argv: codec.args() });
@@ -80,8 +84,10 @@ export async function openAgentSession(
 }
 
 // Opens a session of the agent in a new sandbox of the project.
-export async function startSession(deps: SessionDeps, { agent, projectPath, cols, rows, view, workspace, suffix }: StartSession): Promise<OpenedSession> {
+export async function startSession(deps: SessionDeps, { agent, projectPath, cols, rows, view, workspace, kits, suffix }: StartSession): Promise<OpenedSession> {
   const name = sessionName(agent, projectPath, suffix);
   const clone = workspace === 'cloned';
-  return openAgentSession(deps, { agent, name, projectPath, cols, rows, view, clone }, () => deps.sandbox.sessionCommand({ agent, projectPath, name, clone }));
+  return openAgentSession(deps, { agent, name, projectPath, cols, rows, view, clone, kits }, () =>
+    deps.sandbox.sessionCommand({ agent, projectPath, name, clone, kits }),
+  );
 }
