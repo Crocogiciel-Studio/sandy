@@ -1,6 +1,6 @@
 ---
 objective: "A new Claude or Codex sandbox embeds the kits ticked in the launch form, all of them by default."
-status: in-progress
+status: implemented
 ---
 
 # Plan: kits per agent, chosen when creating a sandbox

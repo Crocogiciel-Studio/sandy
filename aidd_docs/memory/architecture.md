@@ -43,7 +43,10 @@ flowchart LR
 - `sbx` n'exige plus Docker Desktop : l'onboarding détecte `sbx`, pas Docker Desktop.
 - Aucune commande sandbox ne marche sans `sbx login` : la connexion Docker fait partie de l'onboarding.
 - `sbx` change vite, avec des breaking changes fréquents, et ses formats JSON ne sont pas documentés : l'adapter `sbx` fige ces formats par des tests de contrat, et sandy vérifie la version via `sbx version --json` au démarrage.
-- Les kits des sandboxes Claude vivent dans `kits/`, livrés avec l'app et tous en v3 : `sbx` ne compose pas un kit v1/v2 avec un v3 (0.49.2 perdait ses fichiers sans erreur). Ils visent l'image du kit publié `docker.io/sbx/claude` (Debian 13, sans `node`, d'où le kit `node`), qui suit `latest` : elle peut changer sans nous.
+- Les kits des sandboxes Claude et Codex vivent dans `kits/`, livrés avec l'app et tous en v3 : `sbx` ne compose pas un kit v1/v2 avec un v3 (0.49.2 perdait ses fichiers sans erreur). Ils visent les images des kits publiés `docker.io/sbx/claude` et `docker.io/sbx/codex` (Debian 13, sans `node`, d'où le kit `node`), qui suivent `latest` : elles peuvent changer sans nous.
+- Le catalogue des kits (agents, dépendances) est dans l'adapter `sbx` (`kits.ts`) : sans choix, tous les kits de l'agent ; une liste vide, aucun ; un kit inconnu est refusé avant de lancer `sbx`. La barre d'état est réservée à Claude.
+- Le kit `aidd` déclare `integrates: ["claude", "codex"]` : ses hooks passent après ceux de l'agent (celui de Codex réécrit `~/.codex/config.toml`), sans échouer quand l'un des deux est absent, ce que ferait `requires`.
+- Le `fetch` de Node ignore `HTTP(S)_PROXY` sans `NODE_USE_ENV_PROXY=1` : à poser dans tout hook qui télécharge avec Node.
 - Un hook de kit v3 ne voit que les variables listées dans son `env`. `agent-context` se déclare en `@1` et `@2`, tous deux optionnels, comme le kit `claude`.
 - `sbx` lancé hors terminal a son stdin fermé : une question de sa part échoue tout de suite au lieu d'attendre une réponse impossible (`--no-input` n'existe pas en 0.49.2).
 - `create` et `cp` n'ont pas de `--json` : sandy fixe toujours `--name`, se fie au code de sortie, puis relit `sbx ls --json`. Pas de flux d'événements : les 403 se détectent en interrogeant `sbx policy log --json`. Détail : `aidd_docs/backlog/spikes/sbx-cli-drivability.md`.

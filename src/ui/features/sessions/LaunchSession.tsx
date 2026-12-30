@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { SessionView, WorkspaceMode } from '../../../contracts/api';
+import type { KitInfo, SessionView, WorkspaceMode } from '../../../contracts/api';
+import { kitRows, requestedKits, toggleKit } from './kit-choice';
 import { VIEWS } from './session-views';
 import { WORKSPACE_MODES } from './workspace-modes';
 
@@ -8,27 +9,32 @@ export interface LaunchRequest {
   projectPath: string;
   view: SessionView;
   workspace: WorkspaceMode;
+  kits: string[];
+  // What `kits` leaves out, whatever the agent: brings the same choice back in the form.
+  untickedKits: string[];
 }
+
+// What the form starts with, over its defaults.
+export type LaunchPreset = Partial<Pick<LaunchRequest, 'agent' | 'projectPath' | 'workspace' | 'untickedKits'>>;
 
 export function LaunchSession({
   onLaunch,
   error,
-  initialProjectPath = '',
-  initialWorkspace,
+  preset,
 }: {
   onLaunch: (request: LaunchRequest) => Promise<void>;
   error?: string;
-  initialProjectPath?: string;
-  // Kept over the saved default.
-  initialWorkspace?: WorkspaceMode;
+  preset: LaunchPreset;
 }) {
   const { session, preferences } = window.sandy;
   const [agents, setAgents] = useState<string[]>([]);
   const [formatted, setFormatted] = useState<string[]>([]);
-  const [agent, setAgent] = useState('');
+  const [agent, setAgent] = useState(preset.agent ?? '');
   const [view, setView] = useState<SessionView>('terminal');
-  const [workspace, setWorkspace] = useState<WorkspaceMode>(initialWorkspace ?? 'mounted');
-  const [projectPath, setProjectPath] = useState(initialProjectPath);
+  const [workspace, setWorkspace] = useState<WorkspaceMode>(preset.workspace ?? 'mounted');
+  const [projectPath, setProjectPath] = useState(preset.projectPath ?? '');
+  const [kitsByAgent, setKitsByAgent] = useState<Readonly<Record<string, KitInfo[]>>>({});
+  const [untickedKits, setUntickedKits] = useState(preset.untickedKits ?? []);
   const [launching, setLaunching] = useState(false);
 
   useEffect(() => {
@@ -40,13 +46,19 @@ export function LaunchSession({
     void preferences.get().then(
       (saved) => {
         setView(saved.defaultView);
-        if (!initialWorkspace) setWorkspace(saved.defaultWorkspace);
+        if (!preset.workspace) setWorkspace(saved.defaultWorkspace);
       },
       () => undefined,
     );
-  }, [session, preferences, initialWorkspace]);
+  }, [session, preferences, preset.workspace]);
+
+  useEffect(() => {
+    if (agent) void session.listKits(agent).then((kits) => setKitsByAgent((all) => ({ ...all, [agent]: kits })));
+  }, [session, agent]);
 
   const canFormat = formatted.includes(agent);
+  // Undefined until the kits of this agent are known.
+  const kits = kitsByAgent[agent] && kitRows(kitsByAgent[agent], untickedKits);
 
   async function pickProject(): Promise<void> {
     const path = await session.pickProject();
@@ -54,9 +66,10 @@ export function LaunchSession({
   }
 
   async function launch(): Promise<void> {
+    if (!kits) return;
     setLaunching(true);
     try {
-      await onLaunch({ agent, projectPath, view: canFormat ? view : 'terminal', workspace });
+      await onLaunch({ agent, projectPath, view: canFormat ? view : 'terminal', workspace, kits: requestedKits(kits), untickedKits });
     } finally {
       setLaunching(false);
     }
@@ -94,6 +107,22 @@ export function LaunchSession({
       <p id="workspace-hint" className="launch-hint quiet">
         {WORKSPACE_MODES.find(({ mode }) => mode === workspace)?.hint}
       </p>
+      {kits && kits.length > 0 && (
+        <>
+          <span id="kits-label" className="launch-kits-label">
+            Kits
+          </span>
+          <div className="launch-kits" role="group" aria-labelledby="kits-label">
+            {kits.map(({ id, label, hint, ticked, neededBy }) => (
+              <label key={id}>
+                <input type="checkbox" checked={ticked} disabled={neededBy.length > 0} onChange={() => setUntickedKits((all) => toggleKit(all, id))} />
+                <span>{label}</span>
+                <span className="quiet">{neededBy.length > 0 ? `Needed by ${neededBy.join(' and ')}.` : hint}</span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
       {canFormat && (
         <>
           <span id="view-label">View</span>
@@ -107,7 +136,7 @@ export function LaunchSession({
           </div>
         </>
       )}
-      <button type="submit" className="primary" disabled={!projectPath || !agent || launching}>
+      <button type="submit" className="primary" disabled={!projectPath || !kits || launching}>
         {launching ? 'Launching…' : 'Launch'}
       </button>
       {error && (

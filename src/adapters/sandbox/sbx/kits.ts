@@ -8,10 +8,10 @@ interface Kit extends KitInfo {
 // A kit comes after those it requires: that is also the order sbx gets them in.
 const KITS: readonly Kit[] = [
   { id: 'node', label: 'Node.js', hint: 'Node.js, npm and pnpm.', requires: [], agents: ['claude', 'codex'] },
-  { id: 'aidd', label: 'AIDD', hint: 'The AI-Driven Dev skills and agents, from idea to pull request.', requires: ['node'], agents: ['claude', 'codex'] },
-  { id: 'statusline', label: 'Status line', hint: "Branch, model, context and usage under Claude's prompt.", requires: [], agents: ['claude'] },
-  { id: 'playwright', label: 'Playwright', hint: 'Playwright and headless Chromium, to test web apps.', requires: ['node'], agents: ['claude', 'codex'] },
-  { id: 'network', label: 'Network', hint: 'The agent carries on when a domain is blocked, and retries once you allow it.', requires: [], agents: ['claude', 'codex'] },
+  { id: 'aidd', label: 'AIDD', hint: 'Skills and agents, from idea to pull request.', requires: ['node'], agents: ['claude', 'codex'] },
+  { id: 'statusline', label: 'Status line', hint: 'Branch, model, context and usage.', requires: [], agents: ['claude'] },
+  { id: 'playwright', label: 'Playwright', hint: 'Headless Chromium, to test web apps.', requires: ['node'], agents: ['claude', 'codex'] },
+  { id: 'network', label: 'Network', hint: 'Keeps working when a domain is blocked.', requires: [], agents: ['claude', 'codex'] },
 ];
 
 const kitsFor = (agent: string): readonly Kit[] => KITS.filter((kit) => kit.agents.includes(agent));
