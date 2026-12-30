@@ -6,6 +6,7 @@ import { SbxSandboxProvider } from './sbx-sandbox-provider';
 
 describe('SbxSandboxProvider', () => {
   const provider = new SbxSandboxProvider();
+  const kitArgs = (...ids: string[]) => ids.flatMap((id) => ['--kit', join('/app/kits', id)]);
 
   it('offers the 11 built-in sbx agents', () => {
     expect(provider.listAgents()).toEqual([
@@ -25,8 +26,8 @@ describe('SbxSandboxProvider', () => {
 
   it('runs sbx run AGENT PATH --name NAME', () => {
     expect(
-      provider.sessionCommand({ agent: 'codex', projectPath: '/home/me/Mon Projet', name: 'codex-mon-projet-1a2b3c' }),
-    ).toEqual({ command: 'sbx', args: ['run', 'codex', '/home/me/Mon Projet', '--name', 'codex-mon-projet-1a2b3c'] });
+      provider.sessionCommand({ agent: 'gemini', projectPath: '/home/me/Mon Projet', name: 'gemini-mon-projet-1a2b3c' }),
+    ).toEqual({ command: 'sbx', args: ['run', 'gemini', '/home/me/Mon Projet', '--name', 'gemini-mon-projet-1a2b3c'] });
   });
 
   it('hands Claude its state-reporting hooks after --', () => {
@@ -37,44 +38,62 @@ describe('SbxSandboxProvider', () => {
     expect(Object.keys(JSON.parse(args[separator + 2]!).hooks)).toEqual(['UserPromptSubmit', 'PostToolUse', 'Notification', 'Stop']);
   });
 
-  it('applies each Claude kit with --kit, before the agent arguments', () => {
-    const kitted = new SbxSandboxProvider(async () => '', ['kit-a', '/local/kit-b']);
+  it('applies every kit of the agent with --kit, before the agent arguments', () => {
+    const kitted = new SbxSandboxProvider(async () => '', '/app/kits');
     const { args } = kitted.sessionCommand({ agent: 'claude', projectPath: '/p', name: 'n' });
-    expect(args.slice(0, 9)).toEqual(['run', 'claude', '/p', '--name', 'n', '--kit', 'kit-a', '--kit', '/local/kit-b']);
-    expect(args[9]).toBe('--');
+    expect(args.slice(0, 16)).toEqual(['run', 'claude', '/p', '--name', 'n', ...kitArgs('node', 'aidd', 'statusline', 'playwright', 'network'), '--']);
+    expect(kitted.sessionCommand({ agent: 'codex', projectPath: '/p', name: 'n' }).args).toEqual(['run', 'codex', '/p', '--name', 'n', ...kitArgs('node', 'aidd', 'playwright', 'network')]);
+    expect(kitted.sessionCommand({ agent: 'gemini', projectPath: '/p', name: 'n' }).args).not.toContain('--kit');
   });
 
-  it('applies no kit to other agents', () => {
-    const kitted = new SbxSandboxProvider(async () => '', ['kit-a']);
-    expect(kitted.sessionCommand({ agent: 'codex', projectPath: '/p', name: 'n' }).args).not.toContain('--kit');
+  it('applies only the chosen kits and those they require', async () => {
+    const calls: string[][] = [];
+    const kitted = new SbxSandboxProvider(async (args) => (calls.push(args), ''), '/app/kits');
+    const request = { agent: 'codex', projectPath: '/p', name: 'n' };
+
+    expect(kitted.sessionCommand({ ...request, kits: ['aidd'] }).args.slice(5)).toEqual(kitArgs('node', 'aidd'));
+    expect(kitted.sessionCommand({ ...request, kits: [] }).args).not.toContain('--kit');
+    await kitted.prepare({ ...request, kits: ['aidd'] });
+    await kitted.prepare({ ...request, kits: [] });
+    expect(calls).toEqual([['run', '-d', 'codex', '/p', '--name', 'n', ...kitArgs('node', 'aidd')], ['run', '-d', 'codex', '/p', '--name', 'n']]);
+  });
+
+  it('refuses a kit the agent does not have, without running sbx', async () => {
+    const calls: string[][] = [];
+    const kitted = new SbxSandboxProvider(async (args) => (calls.push(args), ''));
+    const request = { agent: 'codex', projectPath: '/p', name: 'n', kits: ['statusline'] };
+
+    expect(() => kitted.sessionCommand(request)).toThrow('Unknown kit for codex: statusline');
+    await expect(kitted.prepare(request)).rejects.toThrow('Unknown kit for codex: statusline');
+    expect(calls).toEqual([]);
   });
 
   it('prepares with sbx run -d AGENT PATH --name NAME and the kits, on its own 10-minute timeout', async () => {
     const calls: [string[], { timeoutMs?: number } | undefined][] = [];
-    const preparing = new SbxSandboxProvider(async (args, options) => (calls.push([args, options]), ''), ['kit-a', '/app/kits/k']);
+    const preparing = new SbxSandboxProvider(async (args, options) => (calls.push([args, options]), ''), '/app/kits');
 
     await preparing.prepare({ agent: 'claude', projectPath: '/home/me/Mon Projet', name: 'claude-mon-projet-1a2b3c' });
-    await preparing.prepare({ agent: 'codex', projectPath: '/p', name: 'codex-p' });
+    await preparing.prepare({ agent: 'gemini', projectPath: '/p', name: 'gemini-p' });
 
     expect(calls).toEqual([
-      [['run', '-d', 'claude', '/home/me/Mon Projet', '--name', 'claude-mon-projet-1a2b3c', '--kit', 'kit-a', '--kit', '/app/kits/k'], { timeoutMs: 600_000 }],
-      [['run', '-d', 'codex', '/p', '--name', 'codex-p'], { timeoutMs: 600_000 }],
+      [['run', '-d', 'claude', '/home/me/Mon Projet', '--name', 'claude-mon-projet-1a2b3c', ...kitArgs('node', 'aidd', 'statusline', 'playwright', 'network')], { timeoutMs: 600_000 }],
+      [['run', '-d', 'gemini', '/p', '--name', 'gemini-p'], { timeoutMs: 600_000 }],
     ]);
   });
 
   it('creates on a clone with --clone, before the kits and the agent arguments', async () => {
     const calls: string[][] = [];
-    const cloning = new SbxSandboxProvider(async (args) => (calls.push(args), ''), ['kit-a']);
-    const request = { agent: 'claude', projectPath: '/p', name: 'n', clone: true };
+    const cloning = new SbxSandboxProvider(async (args) => (calls.push(args), ''), '/app/kits');
+    const request = { agent: 'claude', projectPath: '/p', name: 'n', clone: true, kits: ['node'] };
 
-    expect(cloning.sessionCommand(request).args.slice(0, 9)).toEqual(['run', 'claude', '/p', '--name', 'n', '--clone', '--kit', 'kit-a', '--']);
+    expect(cloning.sessionCommand(request).args.slice(0, 9)).toEqual(['run', 'claude', '/p', '--name', 'n', '--clone', ...kitArgs('node'), '--']);
     await cloning.prepare(request);
-    expect(calls).toEqual([['run', '-d', 'claude', '/p', '--name', 'n', '--clone', '--kit', 'kit-a']]);
+    expect(calls).toEqual([['run', '-d', 'claude', '/p', '--name', 'n', '--clone', ...kitArgs('node')]]);
   });
 
   it('restarts an existing sandbox without its kits, which sbx would refuse', async () => {
     const calls: string[][] = [];
-    const attaching = new SbxSandboxProvider(async (args) => (calls.push(args), ''), ['kit-a']);
+    const attaching = new SbxSandboxProvider(async (args) => (calls.push(args), ''));
 
     await attaching.prepare({ agent: 'claude', projectPath: '/p', name: 'n', kits: [] });
 
@@ -233,7 +252,7 @@ describe('SbxSandboxProvider', () => {
           if (args[0] === 'diagnose') return '{"checks":[{"name":"Authentication","status":"skip"}]}';
           throw new Error('sbx ls failed: try: sbx login');
         },
-        [],
+        undefined,
         (report) => reports.push(report),
       );
 
@@ -245,7 +264,7 @@ describe('SbxSandboxProvider', () => {
 
     it('does not trace a signed-in answer', async () => {
       const reports: string[] = [];
-      const provider = new SbxSandboxProvider(async () => '{"checks":[{"name":"Authentication","status":"pass"}]}', [], (report) => reports.push(report));
+      const provider = new SbxSandboxProvider(async () => '{"checks":[{"name":"Authentication","status":"pass"}]}', undefined, (report) => reports.push(report));
 
       expect(await provider.checkSignIn()).toBe('signed-in');
       expect(reports).toEqual([]);

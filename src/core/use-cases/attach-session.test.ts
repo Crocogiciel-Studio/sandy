@@ -11,6 +11,7 @@ function setup(sandboxes: SandboxInfo[]) {
   const opened: TerminalOptions[] = [];
   const sandbox: SandboxProvider = {
     listAgents: () => [],
+    listKits: () => [],
     checkInstall: async () => ({ version: '0.49.2' }),
     checkSignIn: async () => 'signed-in' as const,
     isCloned: async () => false,

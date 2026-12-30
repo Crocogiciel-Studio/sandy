@@ -23,6 +23,8 @@ export interface TerminalApi {
 export interface SessionApi {
   pickProject(): Promise<string | undefined>;
   listAgents(): Promise<string[]>;
+  // The kits a new sandbox of the agent can have; empty for an agent without any.
+  listKits(agent: string): Promise<KitInfo[]>;
   start(request: StartSessionRequest): Promise<StartSessionResult>;
   listSandboxes(): Promise<ListSandboxesResult>;
   // Closes the sandbox's open sessions first, then stops or deletes it.
@@ -68,6 +70,16 @@ export type SessionView = 'terminal' | 'formatted';
 
 // Mirror of src/core/domain/workspace-mode.ts.
 export type WorkspaceMode = 'mounted' | 'cloned';
+
+// Mirror of src/core/ports/sandbox-provider.ts: something preinstalled in a new sandbox.
+export interface KitInfo {
+  id: string;
+  label: string;
+  // What it brings, in one line.
+  hint: string;
+  // Ids of the kits it cannot work without: always installed with it.
+  requires: readonly string[];
+}
 
 export interface QuestionOption {
   label: string;
@@ -211,6 +223,8 @@ export interface StartSessionRequest {
   view?: SessionView;
   // Defaults to `mounted`; `cloned` works on a private Git clone of the project.
   workspace?: WorkspaceMode;
+  // Ids from `listKits`: every kit of the agent when missing, none when empty.
+  kits?: string[];
   // Chosen by the caller, to follow or cancel the launch.
   launchId?: string;
 }

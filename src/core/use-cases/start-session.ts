@@ -22,6 +22,8 @@ export interface StartSession {
   view: SessionView;
   // Mounted when missing.
   workspace?: WorkspaceMode;
+  // Every kit of the agent when missing.
+  kits?: readonly string[];
   // Makes the sandbox new instead of the project's usual one.
   suffix?: string;
 }
@@ -82,8 +84,10 @@ export async function openAgentSession(
 }
 
 // Opens a session of the agent in a new sandbox of the project.
-export async function startSession(deps: SessionDeps, { agent, projectPath, cols, rows, view, workspace, suffix }: StartSession): Promise<OpenedSession> {
+export async function startSession(deps: SessionDeps, { agent, projectPath, cols, rows, view, workspace, kits, suffix }: StartSession): Promise<OpenedSession> {
   const name = sessionName(agent, projectPath, suffix);
   const clone = workspace === 'cloned';
-  return openAgentSession(deps, { agent, name, projectPath, cols, rows, view, clone }, () => deps.sandbox.sessionCommand({ agent, projectPath, name, clone }));
+  return openAgentSession(deps, { agent, name, projectPath, cols, rows, view, clone, kits }, () =>
+    deps.sandbox.sessionCommand({ agent, projectPath, name, clone, kits }),
+  );
 }

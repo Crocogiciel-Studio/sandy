@@ -6,6 +6,7 @@ import { startSession } from './start-session';
 
 const sandbox: SandboxProvider = {
   listAgents: () => ['claude'],
+  listKits: () => [],
   checkInstall: async () => ({ version: '0.49.2' }),
   checkSignIn: async () => 'signed-in' as const,
   isCloned: async () => false,
@@ -97,6 +98,26 @@ describe('startSession', () => {
     await startSession(deps, { ...request, view: 'formatted' });
 
     expect(asked).toEqual([clone, clone]);
+  });
+
+  it.each([[['node']], [[]], [undefined]])('creates the sandbox with kits %j in both views', async (kits) => {
+    const asked: unknown[] = [];
+    const provider: SandboxProvider = {
+      ...sandbox,
+      sessionCommand: (request) => (asked.push(request.kits), sandbox.sessionCommand(request)),
+      prepare: async (request) => void asked.push(request.kits),
+    };
+    const protocol: AgentProtocol = {
+      agent: 'claude',
+      open: () => ({ args: () => [], initialLines: () => [], decode: () => [], encode: () => [], conversationId: () => undefined }),
+    };
+    const deps = { sandbox: provider, terminal: fakeTerminal(async () => 'id'), protocols: [protocol] };
+    const request = { agent: 'claude', projectPath: '/srv/app', cols: 80, rows: 24, ...(kits && { kits }) };
+
+    await startSession(deps, { ...request, view: 'terminal' });
+    await startSession(deps, { ...request, view: 'formatted' });
+
+    expect(asked).toEqual([kits, kits]);
   });
 
   it('surfaces a missing sbx command', async () => {

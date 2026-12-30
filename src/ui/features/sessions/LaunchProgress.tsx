@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { formatDuration, useTick } from './elapsed';
+import type { LaunchPreset } from './LaunchSession';
 
 // A formatted launch whose sandbox is being prepared, or that failed.
 export interface PendingLaunch {
@@ -9,6 +10,8 @@ export interface PendingLaunch {
   lines: readonly string[];
   cancelling?: true;
   error?: string;
+  // What the form had when it launched a new sandbox.
+  choices?: LaunchPreset;
 }
 
 // Shows what sbx prints, so a slow kit build can be told apart from a stuck one.

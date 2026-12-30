@@ -1,5 +1,5 @@
 # syntax=docker/sandbox-kit:3
-# Node.js, npm and pnpm. The published `claude` kit (sbx >= 0.51) ships none of them, and both the
+# Node.js, npm and pnpm. The published agent kits (sbx >= 0.51) ship none of them, and both the
 # Playwright CLI and the hooks of the AIDD plugins run on node.
 schemaVersion: "3"
 kind: mixin

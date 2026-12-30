@@ -7,6 +7,7 @@ import type {
   ActionResult,
   AttachSessionRequest,
   BlockedHostsResult,
+  KitInfo,
   ListSandboxesResult,
   LiveSession,
   PrepareDropResult,
@@ -109,20 +110,26 @@ export function registerSessionIpc(deps: {
 
   ipcMain.handle('session:list-agents', () => [...deps.sandbox.listAgents()]);
 
+  ipcMain.handle('session:list-kits', (_event, agent: unknown): KitInfo[] => (typeof agent === 'string' ? [...deps.sandbox.listKits(agent)] : []));
+
+  // Missing means every kit of the agent.
+  const areKits = (value: unknown, agent: string): value is string[] | undefined =>
+    value === undefined || (Array.isArray(value) && value.every((id) => deps.sandbox.listKits(agent).some((kit) => kit.id === id)));
+
   ipcMain.handle('session:formatted-agents', () => deps.sandbox.listAgents().filter((agent) => deps.protocols.some((one) => one.agent === agent)));
 
   ipcMain.handle('session:start', async (event, request: StartSessionRequest): Promise<StartSessionResult> => {
-    const { agent, projectPath, cols, rows } = request;
+    const { agent, projectPath, cols, rows, kits } = request;
     const view = viewOf(request.view);
     const workspace = workspaceOf(request.workspace);
-    if (!deps.sandbox.listAgents().includes(agent) || !isProjectDirectory(projectPath) || !isSize(cols) || !isSize(rows) || !view || !workspace) {
+    if (!deps.sandbox.listAgents().includes(agent) || !isProjectDirectory(projectPath) || !isSize(cols) || !isSize(rows) || !view || !workspace || !areKits(kits, agent)) {
       return { ok: false, message: 'Invalid session request.' };
     }
     try {
       // Every launch is a new sandbox: re-attaching an existing one is "new session" on its row.
       const suffix = randomUUID().slice(0, 6);
       const opened = await followed(event, request.launchId, `${agent} on ${projectPath}`, (progress) =>
-        startSession({ ...deps, progress }, { agent, projectPath, cols, rows, view, workspace, suffix }),
+        startSession({ ...deps, progress }, { agent, projectPath, cols, rows, view, workspace, kits, suffix }),
       );
       track(opened, agent, sessionName(agent, projectPath, suffix), projectPath);
       return { ok: true, id: opened.id };

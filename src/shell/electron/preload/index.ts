@@ -19,6 +19,7 @@ const api: SandyApi = {
   session: {
     pickProject: () => ipcRenderer.invoke('session:pick-project'),
     listAgents: () => ipcRenderer.invoke('session:list-agents'),
+    listKits: (agent) => ipcRenderer.invoke('session:list-kits', agent),
     start: (request) => ipcRenderer.invoke('session:start', request),
     listSandboxes: () => ipcRenderer.invoke('session:list-sandboxes'),
     stopSandbox: (name) => ipcRenderer.invoke('session:stop-sandbox', name),

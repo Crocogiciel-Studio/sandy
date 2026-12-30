@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process';
-import { delimiter } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { stripVTControlCharacters } from 'node:util';
 import type { PolicyLog } from '../../../core/domain/blocked-domain';
-import type { PrepareProgress, SandboxInfo, SandboxProvider, SessionCommand, SignInState } from '../../../core/ports/sandbox-provider';
+import type { KitInfo, NewSandbox, PrepareProgress, SandboxInfo, SandboxProvider, SessionCommand, SignInState } from '../../../core/ports/sandbox-provider';
 import { searchDirs } from '../../../pty-host/search-dirs';
 import { agentArgs } from './agent-hooks';
 import { hasCloneRemote } from './clone-remote';
+import { listKits, resolveKits } from './kits';
 import { parseSignIn } from './sbx-diagnose';
 import { parseSandboxList } from './sbx-list';
 import { parsePolicyLog } from './sbx-policy-log';
@@ -57,9 +58,9 @@ const cloneArgs = (clone = false): string[] => (clone ? ['--clone'] : []);
 export class SbxSandboxProvider implements SandboxProvider {
   constructor(
     private readonly run: RunSbx = runSbx,
-    // Kits applied when a Claude sandbox is created, all in the v3 format: sbx does not combine it with v1 or v2.
-    // Only for creation: on an existing sandbox, sbx resolves them again without the agent and refuses some.
-    private readonly claudeKits: readonly string[] = [],
+    // Holds the kits shipped with the app, one directory each: sbx builds them when it creates a sandbox,
+    // and may refuse to resolve them again for an existing one.
+    private readonly kitsDir = 'kits',
     // Receives what sbx printed when sandy concluded "signed out", to find out why it did.
     private readonly traceSignedOut: (report: string) => void = () => undefined,
   ) {}
@@ -80,22 +81,22 @@ export class SbxSandboxProvider implements SandboxProvider {
     return version ? { version } : undefined;
   }
 
-  private kitArgs(agent: string): string[] {
-    return agent === 'claude' ? this.claudeKits.flatMap((kit) => ['--kit', kit]) : [];
+  listKits(agent: string): KitInfo[] {
+    return listKits(agent);
   }
 
-  sessionCommand({ agent, projectPath, name, clone }: { agent: string; projectPath: string; name: string; clone?: boolean }): SessionCommand {
+  private kitArgs(agent: string, kits?: readonly string[]): string[] {
+    return resolveKits(agent, kits).flatMap((kit) => ['--kit', join(this.kitsDir, kit)]);
+  }
+
+  sessionCommand({ agent, projectPath, name, clone, kits }: NewSandbox): SessionCommand {
     // Kits go before agentArgs: its leading `--` hands everything after it to the agent.
-    return { command: 'sbx', args: ['run', agent, projectPath, '--name', name, ...cloneArgs(clone), ...this.kitArgs(agent), ...agentArgs(agent)] };
+    return { command: 'sbx', args: ['run', agent, projectPath, '--name', name, ...cloneArgs(clone), ...this.kitArgs(agent, kits), ...agentArgs(agent)] };
   }
 
   // -d creates or restarts the sandbox and returns without an agent session.
-  async prepare(
-    { agent, projectPath, name, clone, kits }: { agent: string; projectPath: string; name: string; clone?: boolean; kits?: readonly string[] },
-    progress: PrepareProgress = {},
-  ): Promise<void> {
-    const kitArgs = kits?.length === 0 ? [] : this.kitArgs(agent);
-    await this.run(['run', '-d', agent, projectPath, '--name', name, ...cloneArgs(clone), ...kitArgs], { timeoutMs: PREPARE_TIMEOUT_MS, ...progress });
+  async prepare({ agent, projectPath, name, clone, kits }: NewSandbox, progress: PrepareProgress = {}): Promise<void> {
+    await this.run(['run', '-d', agent, projectPath, '--name', name, ...cloneArgs(clone), ...this.kitArgs(agent, kits)], { timeoutMs: PREPARE_TIMEOUT_MS, ...progress });
   }
 
   // -i keeps stdin open without a TTY. sbx parses no flag after the sandbox name (v0.49.2 and v0.57.0), so argv needs no `--`.

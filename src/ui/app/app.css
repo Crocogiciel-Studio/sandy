@@ -466,6 +466,23 @@ h2 {
   gap: 6px;
 }
 
+.launch-kits-label {
+  align-self: start;
+}
+
+.launch-kits {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 6px;
+}
+
+.launch-kits label {
+  display: grid;
+  grid-template-columns: auto 72px 1fr;
+  gap: 6px;
+  align-items: center;
+}
+
 .launch-hint {
   grid-column: 2 / -1;
   margin: -8px 0 0;
