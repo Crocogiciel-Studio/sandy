@@ -22,7 +22,7 @@ export async function attachSession(
   const projectPath = sandbox.workspaces[0];
   if (!projectPath) throw new Error(`Sandbox ${name} has no workspace.`);
   const { agent } = sandbox;
-  const opened = await openAgentSession(deps, { agent, name, projectPath, cols, rows, view, ...(resumeId ? { resumeId } : {}) }, () =>
+  const opened = await openAgentSession(deps, { agent, name, projectPath, cols, rows, view, kits: [], ...(resumeId ? { resumeId } : {}) }, () =>
     deps.sandbox.attachCommand({ name, agent }),
   );
   return { ...opened, sandbox };

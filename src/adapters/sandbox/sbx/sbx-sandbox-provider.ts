@@ -58,7 +58,7 @@ export class SbxSandboxProvider implements SandboxProvider {
   constructor(
     private readonly run: RunSbx = runSbx,
     // Kits applied when a Claude sandbox is created, all in the v3 format: sbx does not combine it with v1 or v2.
-    // sbx builds local ones on creation, and ignores --kit on an existing sandbox.
+    // Only for creation: on an existing sandbox, sbx resolves them again without the agent and refuses some.
     private readonly claudeKits: readonly string[] = [],
     // Receives what sbx printed when sandy concluded "signed out", to find out why it did.
     private readonly traceSignedOut: (report: string) => void = () => undefined,
@@ -91,10 +91,11 @@ export class SbxSandboxProvider implements SandboxProvider {
 
   // -d creates or restarts the sandbox and returns without an agent session.
   async prepare(
-    { agent, projectPath, name, clone }: { agent: string; projectPath: string; name: string; clone?: boolean },
+    { agent, projectPath, name, clone, kits }: { agent: string; projectPath: string; name: string; clone?: boolean; kits?: readonly string[] },
     progress: PrepareProgress = {},
   ): Promise<void> {
-    await this.run(['run', '-d', agent, projectPath, '--name', name, ...cloneArgs(clone), ...this.kitArgs(agent)], { timeoutMs: PREPARE_TIMEOUT_MS, ...progress });
+    const kitArgs = kits?.length === 0 ? [] : this.kitArgs(agent);
+    await this.run(['run', '-d', agent, projectPath, '--name', name, ...cloneArgs(clone), ...kitArgs], { timeoutMs: PREPARE_TIMEOUT_MS, ...progress });
   }
 
   // -i keeps stdin open without a TTY. sbx parses no flag after the sandbox name (v0.49.2 and v0.57.0), so argv needs no `--`.

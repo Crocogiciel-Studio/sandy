@@ -89,12 +89,12 @@ describe('attachSession', () => {
     expect(opened[0]).toMatchObject({ kind: 'pipe', args: ['exec', '-i', 'claude-app', 'claude', '--resume', 'conv-1'], meta: { view: 'formatted', resumeId: 'conv-1' } });
   });
 
-  it('never asks for a clone, even for a cloned sandbox', async () => {
+  it('never asks for a clone nor for kits, even for a cloned sandbox', async () => {
     const { deps, prepared } = setup([{ ...existing, cloned: true }]);
 
     await attachSession(deps, { name: 'claude-app', cols: 80, rows: 24, view: 'formatted' });
 
-    expect(prepared).toEqual([{ agent: 'claude', projectPath: '/work/app', name: 'claude-app', clone: false }]);
+    expect(prepared).toEqual([{ agent: 'claude', projectPath: '/work/app', name: 'claude-app', clone: false, kits: [] }]);
   });
 
   it('starts a new conversation when sandy knows none', async () => {

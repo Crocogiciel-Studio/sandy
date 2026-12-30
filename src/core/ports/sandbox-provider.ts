@@ -44,7 +44,8 @@ export interface SandboxProvider {
   // `clone`: creates the sandbox on a private Git clone of the project. Only for a new one; same for `prepare`.
   sessionCommand(request: { agent: string; projectPath: string; name: string; clone?: boolean }): SessionCommand;
   // Creates the sandbox (kits included) or restarts it, without starting a session. Rejects when sbx fails or `signal` aborts.
-  prepare(request: { agent: string; projectPath: string; name: string; clone?: boolean }, progress?: PrepareProgress): Promise<void>;
+  // `kits`: every kit of the agent when missing, none when empty, which an existing sandbox needs: sbx may refuse to resolve them again.
+  prepare(request: { agent: string; projectPath: string; name: string; clone?: boolean; kits?: readonly string[] }, progress?: PrepareProgress): Promise<void>;
   // Runs `argv` in a prepared sandbox, on plain pipes, from the project directory.
   streamCommand(request: { name: string; projectPath: string; argv: readonly string[] }): SessionCommand;
   // Both reject when sbx fails.
