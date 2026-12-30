@@ -15,7 +15,7 @@ export interface LaunchRequest {
 }
 
 // What the form starts with, over its defaults.
-export type LaunchPreset = Partial<Pick<LaunchRequest, 'agent' | 'projectPath' | 'workspace' | 'untickedKits'>>;
+export type LaunchPreset = Partial<Pick<LaunchRequest, 'agent' | 'projectPath' | 'view' | 'workspace' | 'untickedKits'>>;
 
 export function LaunchSession({
   onLaunch,
@@ -30,7 +30,7 @@ export function LaunchSession({
   const [agents, setAgents] = useState<string[]>([]);
   const [formatted, setFormatted] = useState<string[]>([]);
   const [agent, setAgent] = useState(preset.agent ?? '');
-  const [view, setView] = useState<SessionView>('terminal');
+  const [view, setView] = useState<SessionView>(preset.view ?? 'terminal');
   const [workspace, setWorkspace] = useState<WorkspaceMode>(preset.workspace ?? 'mounted');
   const [projectPath, setProjectPath] = useState(preset.projectPath ?? '');
   const [kitsByAgent, setKitsByAgent] = useState<Readonly<Record<string, KitInfo[]>>>({});
@@ -45,12 +45,12 @@ export function LaunchSession({
     void session.formattedAgents().then(setFormatted, () => undefined);
     void preferences.get().then(
       (saved) => {
-        setView(saved.defaultView);
+        if (!preset.view) setView(saved.defaultView);
         if (!preset.workspace) setWorkspace(saved.defaultWorkspace);
       },
       () => undefined,
     );
-  }, [session, preferences, preset.workspace]);
+  }, [session, preferences, preset.view, preset.workspace]);
 
   useEffect(() => {
     if (agent) void session.listKits(agent).then((kits) => setKitsByAgent((all) => ({ ...all, [agent]: kits })));

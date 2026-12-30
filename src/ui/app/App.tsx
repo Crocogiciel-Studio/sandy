@@ -67,7 +67,7 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
   const [active, setActive] = useState<string>(NEW);
   const [error, setError] = useState<string>();
   // What the new-session form starts with: the folder of the project it was opened from,
-  // or the choices of a formatted launch, which a retry after a failure must not lose.
+  // or the choices of a formatted launch that failed or was cancelled.
   const [preset, setPreset] = useState<LaunchPreset>({});
   // Formatted launches still preparing their sandbox, or failed and not dismissed yet.
   const [launches, setLaunches] = useState<PendingLaunch[]>([]);
@@ -106,9 +106,9 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
   );
 
   // Opens a formatted session, with a panel on the new-session screen until its sandbox is ready.
-  async function openFormatted(agent: string, projectPath: string, title: string, start: (launchId: string) => Promise<StartedFeed>): Promise<void> {
+  async function openFormatted(agent: string, projectPath: string, title: string, start: (launchId: string) => Promise<StartedFeed>, choices?: LaunchPreset): Promise<void> {
     const id = crypto.randomUUID();
-    setLaunches((all) => [...all, { id, title, startedAt: Date.now(), lines: [] }]);
+    setLaunches((all) => [...all, { id, title, startedAt: Date.now(), lines: [], choices }]);
     setActive(NEW);
     let failure: string | undefined;
     await open(
@@ -125,8 +125,15 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
     // The panel shows the failure; a cancelled launch has nothing to tell.
     setError(undefined);
     setLaunches((all) => all.flatMap((one) => (one.id !== id ? [one] : one.cancelling ? [] : [{ ...one, error }])));
+    // Whatever the user looked at meanwhile, the form comes back with what they had chosen.
+    if (choices) setPreset(choices);
     // sbx may have created the sandbox before it failed.
     void refresh(true);
+  }
+
+  function dismissLaunch({ id, choices }: PendingLaunch): void {
+    if (choices) setPreset(choices);
+    dropLaunch(id);
   }
 
   function cancelLaunch(id: string): void {
@@ -213,9 +220,13 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
   const launch = async ({ agent, projectPath, view, workspace, kits, untickedKits }: LaunchRequest): Promise<void> => {
     const { session } = window.sandy;
     if (view === 'formatted') {
-      // The form comes back with the same choices if the launch fails.
-      setPreset({ agent, projectPath, workspace, untickedKits });
-      await openFormatted(agent, projectPath, `New ${agent} sandbox`, (launchId) => session.start({ agent, projectPath, cols: FEED_COLS, rows: FEED_ROWS, view, workspace, kits, launchId }));
+      await openFormatted(
+        agent,
+        projectPath,
+        `New ${agent} sandbox`,
+        (launchId) => session.start({ agent, projectPath, cols: FEED_COLS, rows: FEED_ROWS, view, workspace, kits, launchId }),
+        { agent, projectPath, view, workspace, untickedKits },
+      );
     } else {
       await open(agent, projectPath, connectTerminal((cols, rows) => session.start({ agent, projectPath, cols, rows, workspace, kits })));
     }
@@ -289,7 +300,7 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
           />
         )}
         {active === SETTINGS && <SettingsPage />}
-        {active === NEW && launches.map((one) => <LaunchProgress key={one.id} launch={one} onCancel={() => cancelLaunch(one.id)} onDismiss={() => dropLaunch(one.id)} />)}
+        {active === NEW && launches.map((one) => <LaunchProgress key={one.id} launch={one} onCancel={() => cancelLaunch(one.id)} onDismiss={() => dismissLaunch(one)} />)}
         {active === NEW && launches.length === 0 && <LaunchSession onLaunch={launch} error={error} preset={preset} />}
       </main>
     </div>

@@ -11,7 +11,7 @@ const KITS: readonly Kit[] = [
   { id: 'aidd', label: 'AIDD', hint: 'Skills and agents, from idea to pull request.', requires: ['node'], agents: ['claude', 'codex'] },
   { id: 'statusline', label: 'Status line', hint: 'Branch, model, context and usage.', requires: [], agents: ['claude'] },
   { id: 'playwright', label: 'Playwright', hint: 'Headless Chromium, to test web apps.', requires: ['node'], agents: ['claude', 'codex'] },
-  { id: 'network', label: 'Network', hint: 'Keeps working when a domain is blocked.', requires: [], agents: ['claude', 'codex'] },
+  { id: 'network', label: 'Network', hint: 'Access to GitHub, and what to do when a domain is blocked.', requires: [], agents: ['claude', 'codex'] },
 ];
 
 const kitsFor = (agent: string): readonly Kit[] => KITS.filter((kit) => kit.agents.includes(agent));
