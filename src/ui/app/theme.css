@@ -1,5 +1,5 @@
 /* Design tokens. Dark is the default; light follows the system. Hues carry meaning, not decoration:
-   --isolated = a session running inside its sandbox, --attention = something waits for the user. */
+   --isolated = a session running inside its sandbox, --attention = something waits for the user, --you = the user's own words. */
 :root {
   color-scheme: dark light;
 
@@ -11,6 +11,7 @@
   --isolated: #5fb8a6;
   --attention: #e0a458;
   --danger: #e26d6d;
+  --you: #6fa0e0;
 
   --font-ui: 'Instrument Sans', system-ui, sans-serif;
   --font-mono: 'Commit Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
@@ -44,6 +45,7 @@
     --isolated: #1a7f6e;
     --attention: #a8650f;
     --danger: #c0392b;
+    --you: #2c5fa8;
 
     --term-black: #1d2430;
     --term-red: #b3372f;

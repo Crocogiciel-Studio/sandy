@@ -166,7 +166,8 @@ class ClaudeStreamCodec implements AgentCodec {
     if (name === 'AskUserQuestion') return [];
     const edits = fileEdits(name, input);
     if (edits) return [{ type: 'file-edit', id, tool: name, path: str(input['file_path']), edits }];
-    return [{ type: 'tool-call', id, name, summary: summarize(input) }];
+    const command = str(input['command']);
+    return [{ type: 'tool-call', id, name, summary: summarize(input), ...(command ? { command } : {}) }];
   }
 
   private controlRequest(message: Json): FeedEvent[] {

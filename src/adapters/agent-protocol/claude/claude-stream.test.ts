@@ -86,6 +86,12 @@ describe('claudeStream', () => {
       expect(events).toContainEqual({ type: 'tool-result', callId: (call as { id: string }).id, isError: false, text: 'hi', truncated: false });
     });
 
+    it('keeps the whole command of a call its summary cuts', () => {
+      const command = 'cat <<EOF\nhello\nEOF';
+      const line = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command } }] } });
+      expect(claudeStream.open({ cwd: '/' }).decode('out', line)).toEqual([{ type: 'tool-call', id: 't', name: 'Bash', summary: 'cat <<EOF', command }]);
+    });
+
     it('turns Write and Edit into file edits', () => {
       const edits = events.filter((event) => event.type === 'file-edit');
       expect(edits).toEqual([

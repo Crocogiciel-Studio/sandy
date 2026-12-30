@@ -15,6 +15,7 @@
 | `--text`, `--text-muted` | texte principal, secondaire |
 | `--isolated` | session en cours dans sa sandbox (jamais décoratif) |
 | `--attention` | une action est attendue (autorisation réseau, 403) |
+| `--you` | les mots de l'utilisateur : ses messages, le focus du compositeur |
 | `--danger` | erreurs uniquement ; une sandbox arrêtée est en gris, pas en couleur |
 | `--term-*` | les 16 couleurs ANSI du terminal, lues par `terminal-theme.ts` |
 
@@ -27,7 +28,9 @@
 
 - Terminal : xterm.js avec l'addon WebGL, et repli sur le renderer DOM si le contexte WebGL est perdu. Son thème est dérivé des tokens et suit le thème du système.
 
-- Vue formatée (`ui/features/feed`) : le fil de l'agent à la place du terminal. Réponses en markdown (`react-markdown` + `remark-gfm`), une ligne par outil avec son résultat repliable, diff par fichier modifié (`diff`), compositeur en bas (fichiers glissés et images collées deviennent des chemins de la sandbox). Les demandes ouvertes (permission, question) sont épinglées entre le fil et le compositeur, avec leurs boutons ; une fois tranchées, elles restent dans le fil avec leur issue.
+- Vue formatée (`ui/features/feed`) : pas un chat, une suite de demandes et de réponses, à trois niveaux de lecture. La demande de l'utilisateur (teinte `--you`), la réponse de l'agent en markdown (`react-markdown` + `remark-gfm`, 15 px, colonne de 740 px), et entre les deux le travail replié. Compositeur en bas (fichiers glissés et images collées deviennent des chemins de la sandbox). Les demandes ouvertes (permission, question) sont épinglées entre le fil et le compositeur, avec leurs boutons ; une fois tranchées, elles restent dans le fil avec leur issue (les permissions, dans le travail replié).
+- Travail replié : une ligne par étape, qui ne montre jamais de ligne de commande. En cours, la dernière remarque de l'agent ; ensuite, le compte (« 2 commands, 1 search »), les échecs restant visibles, avec un trait par outil. Une remarque courte (une ligne, 240 caractères au plus) juste avant un outil y est rangée ; tout autre texte reste dans le fil. Dessous, une ligne par fichier modifié (`+n −n`), diff au clic.
+- Copier : blocs de code, commandes (entières, pas leur résumé), sorties et réponse finale ont un bouton toujours visible ; un clic sur du code en ligne le copie.
 - Domaine bloqué dans la vue formatée : une carte parmi les demandes épinglées, pas de bannière, mêmes actions et cases. Le message de relance part comme un message de l'utilisateur.
 - Lancement formaté : tant que la sandbox se prépare, un panneau remplace le formulaire « New sandbox » (sortie de `sbx` en direct, temps écoulé, « Cancel ») ; en cas d'échec il garde la sortie et l'erreur.
 - Bannière de domaine bloqué : sous l'en-tête du terminal, non modale, bordure `--attention`, une ligne par hôte bloqué. « Keep blocked » est l'action mise en avant, avec la case « Don't warn me again for this sandbox » (silence la bannière pour cet hôte exact dans cette sandbox, sans rien autoriser) ; « Allow … permanently » crée une règle limitée à la sandbox (hôte exact, port compris), jamais globale. La case « Once allowed, tell the agent to retry » (cochée par défaut) fait écrire à sandy un message `[sandy] …` dans la session après l'autorisation, retenu tant que l'agent demande une permission. Elle ne prend pas le focus : l'utilisateur peut être en train de taper à l'agent.

@@ -88,7 +88,7 @@ describe('codexAppServer', () => {
     });
 
     it('shows a command with its output', () => {
-      expect(events).toContainEqual({ type: 'tool-call', id: 'call_1', name: 'Command', summary: 'pnpm test' });
+      expect(events).toContainEqual({ type: 'tool-call', id: 'call_1', name: 'Command', summary: 'pnpm test', command: 'pnpm test' });
       expect(events).toContainEqual({ type: 'tool-result', callId: 'call_1', isError: false, text: '12 passed\n', truncated: false });
     });
 
@@ -225,7 +225,7 @@ describe('codexAppServer', () => {
     const output = 'x'.repeat(MAX_RESULT_CHARS + 10);
     const item = { type: 'commandExecution', id: 'c', command: 'make\nmore', status: 'failed', aggregatedOutput: output, exitCode: 2 };
     const events: FeedEvent[] = protocol.open({ cwd: '/p' }).decode('out', JSON.stringify({ method: 'item/completed', params: { item } }));
-    expect(events[0]).toEqual({ type: 'tool-call', id: 'c', name: 'Command', summary: 'make' });
+    expect(events[0]).toEqual({ type: 'tool-call', id: 'c', name: 'Command', summary: 'make', command: 'make\nmore' });
     expect(events[1]).toMatchObject({ type: 'tool-result', callId: 'c', isError: true, truncated: true });
     expect((events[1] as { text: string }).text).toHaveLength(MAX_RESULT_CHARS);
   });

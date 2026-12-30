@@ -30,7 +30,8 @@ export type FeedEvent =
   | { type: 'user-message'; text: string }
   // Raw markdown.
   | { type: 'agent-text'; text: string }
-  | { type: 'tool-call'; id: string; name: string; summary: string }
+  // `command`: the whole shell command, when the call runs one; `summary` may cut it.
+  | { type: 'tool-call'; id: string; name: string; summary: string; command?: string }
   // `callId` links it to its tool-call or file-edit. `truncated`: `text` was cut for display.
   | { type: 'tool-result'; callId: string; isError: boolean; text: string; truncated: boolean }
   | { type: 'file-edit'; id: string; tool: string; path: string; edits: readonly TextEdit[] }

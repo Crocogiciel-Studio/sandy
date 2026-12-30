@@ -293,7 +293,8 @@ class CodexAppServerCodec implements AgentCodec {
         return text ? [{ type: 'agent-text', text }] : [];
       }
       case 'commandExecution': {
-        const call: FeedEvent[] = this.firstShow(id) ? [{ type: 'tool-call', id, name: 'Command', summary: firstLine(str(item['command'])) }] : [];
+        const command = str(item['command']);
+        const call: FeedEvent[] = this.firstShow(id) ? [{ type: 'tool-call', id, name: 'Command', summary: firstLine(command), command }] : [];
         if (!completed) return call;
         const output = str(item['aggregatedOutput']);
         const isError = item['status'] !== 'completed' || (typeof item['exitCode'] === 'number' && item['exitCode'] !== 0);
