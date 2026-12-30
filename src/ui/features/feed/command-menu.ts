@@ -26,6 +26,9 @@ export function suggestCommands(commands: readonly AgentCommand[], beforeCaret: 
     .map(({ command }) => command);
 }
 
+// A draft with the command in front of it, unless it already starts with it.
+export const prependCommand = (command: string, draft: string): string => (draft.trimStart().split(/\s/, 1)[0] === command ? draft : `${command} ${draft}`);
+
 // The command just completed, while its arguments are still to type.
 export function awaitingArguments(commands: readonly AgentCommand[], text: string): AgentCommand | undefined {
   const name = /^(\S+)\s+$/.exec(text)?.[1];

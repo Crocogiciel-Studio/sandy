@@ -8,7 +8,8 @@ export type SessionHandle = { view: 'terminal'; session: TerminalSession } | { v
 export type OpenSession = SessionInfo & SessionHandle;
 
 interface SessionInfo {
-  // Agent name, kept until the agent publishes a title.
+  agent: string;
+  // Agent name, numbered when several share a project, kept until the agent publishes a title.
   label: string;
   // Name the agent gave the session through its terminal title.
   title?: string;

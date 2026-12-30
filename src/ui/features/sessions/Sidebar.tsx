@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import type { SandboxSummary } from '../../../contracts/api';
 import { UpdateNotice } from '../update/UpdateNotice';
 import { projectState, projectViewId, type Project } from './projects';
@@ -19,11 +19,12 @@ interface Props {
   // New session in an existing sandbox.
   onAttach: (sandbox: SandboxSummary) => void;
   busy?: string;
+  guide: { panelId: string; open: boolean; button: RefObject<HTMLButtonElement | null>; onToggle: () => void };
 }
 
 const attachable = (project: Project): SandboxSummary[] => project.sandboxes.filter((sandbox) => sandbox.workspaces.length > 0);
 
-export function Sidebar({ signedIn, projects, error, active, newSessionId, settingsId, onSelect, onClose, onNewSandbox, onAttach, busy }: Props) {
+export function Sidebar({ signedIn, projects, error, active, newSessionId, settingsId, onSelect, onClose, onNewSandbox, onAttach, busy, guide }: Props) {
   // Project whose sandbox choice is open.
   const [choosing, setChoosing] = useState<string>();
   useEffect(() => {
@@ -144,6 +145,9 @@ export function Sidebar({ signedIn, projects, error, active, newSessionId, setti
         </p>
       )}
       <UpdateNotice onOpenSettings={() => onSelect(settingsId)} />
+      <button ref={guide.button} type="button" className="settings-link" aria-expanded={guide.open} aria-controls={guide.panelId} onClick={guide.onToggle}>
+        Guide
+      </button>
       <button type="button" className="settings-link" aria-current={active === settingsId} onClick={() => onSelect(settingsId)}>
         Settings
       </button>

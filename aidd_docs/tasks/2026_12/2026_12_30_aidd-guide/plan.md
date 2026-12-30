@@ -1,6 +1,6 @@
 ---
 objective: "A beginner opens a guide beside their session, picks what they want to do, and gets the AIDD commands in order, to copy or insert without sending."
-status: pending
+status: implemented
 ---
 
 # Plan: AIDD guide beside the session

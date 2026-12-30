@@ -2,20 +2,26 @@ import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type 
 import type { ActionResult, AgentCommand, PrepareDropResult } from '../../../contracts/api';
 import { formatDroppedPaths } from '../terminal/dropped-paths';
 import { MAX_IMAGE_BYTES, PASTABLE_IMAGES } from '../terminal/Terminal';
-import { awaitingArguments, suggestCommands } from './command-menu';
+import { awaitingArguments, prependCommand, suggestCommands } from './command-menu';
 import { CommandMenu } from './CommandMenu';
 
 const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
+
+// A command to put in front of the draft; a new object each time it is asked.
+export interface CommandInsertion {
+  command: string;
+}
 
 interface ComposerProps {
   sessionId: string;
   ended: boolean;
   commands: readonly AgentCommand[];
   dropTarget: RefObject<HTMLElement | null>;
+  insertion?: CommandInsertion;
 }
 
 // Enter sends, Shift+Enter adds a line, "/" lists the agent's commands. Files dropped anywhere on `dropTarget` and pasted images become sandbox paths in the text.
-export function Composer({ sessionId, ended, commands, dropTarget }: ComposerProps) {
+export function Composer({ sessionId, ended, commands, dropTarget, insertion }: ComposerProps) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
@@ -59,9 +65,20 @@ export function Composer({ sessionId, ended, commands, dropTarget }: ComposerPro
   function complete(command: AgentCommand): void {
     const completed = `${command.name} `;
     setText(completed + text.slice(caret).trimStart());
-    setCaret(completed.length);
-    requestAnimationFrame(() => field.current?.setSelectionRange(completed.length, completed.length));
+    moveCaret(completed.length);
   }
+
+  function moveCaret(at: number): void {
+    setCaret(at);
+    requestAnimationFrame(() => field.current?.setSelectionRange(at, at));
+  }
+
+  useEffect(() => {
+    if (!insertion) return;
+    setText((draft) => prependCommand(insertion.command, draft));
+    moveCaret(insertion.command.length + 1);
+    field.current?.focus();
+  }, [insertion]);
 
   // True when the key was for the list of commands.
   function onMenuKey(event: KeyboardEvent<HTMLTextAreaElement>): boolean {

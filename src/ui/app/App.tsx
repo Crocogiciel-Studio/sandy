@@ -1,5 +1,5 @@
 import './app.css';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { SandboxSummary } from '../../contracts/api';
 import { LaunchSession, type LaunchPreset, type LaunchRequest } from '../features/sessions/LaunchSession';
 import { LaunchProgress, type PendingLaunch } from '../features/sessions/LaunchProgress';
@@ -17,7 +17,9 @@ import { useSignIn } from '../features/onboarding/use-sign-in';
 import { noticeFor } from '../features/terminal/notify-transition';
 import { openTerminal, Terminal, type StartedTerminal } from '../features/terminal/Terminal';
 import type { Activity } from '../features/terminal/session-activity';
+import type { CommandInsertion } from '../features/feed/Composer';
 import { FeedView } from '../features/feed/FeedView';
+import { GuidePanel } from '../features/guide/GuidePanel';
 import { openFeed, type StartedFeed } from '../features/feed/open-feed';
 
 const NEW = 'new';
@@ -71,6 +73,11 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
   const [preset, setPreset] = useState<LaunchPreset>({});
   // Formatted launches still preparing their sandbox, or failed and not dismissed yet.
   const [launches, setLaunches] = useState<PendingLaunch[]>([]);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const guideId = useId();
+  const guideButton = useRef<HTMLButtonElement>(null);
+  // The last command the guide put in a formatted session.
+  const [insertion, setInsertion] = useState<CommandInsertion & { sessionId: string }>();
   const sandboxes = useSandboxes();
   const { refresh } = sandboxes;
 
@@ -173,7 +180,7 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
     setRunning((all) => {
       const base = agent;
       const same = all.filter((one) => one.projectPath === projectPath && (one.label === base || one.label.startsWith(`${base} (`))).length;
-      return [...all, { label: same ? `${base} (${same + 1})` : base, projectPath, activity, exitCode, ...handle }];
+      return [...all, { agent, label: same ? `${base} (${same + 1})` : base, projectPath, activity, exitCode, ...handle }];
     });
     setPreset({});
     if (activate) setActive(handle.session.id);
@@ -264,6 +271,18 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
     setActive(NEW);
   }
 
+  function closeGuide(): void {
+    setGuideOpen(false);
+    guideButton.current?.focus();
+  }
+
+  // Puts a command in the session's input; the user completes and sends it.
+  function insertCommand(one: OpenSession, command: string): void {
+    if (one.view === 'formatted') return setInsertion({ sessionId: one.session.id, command });
+    one.session.xterm.paste(`${command} `);
+    one.session.xterm.focus();
+  }
+
   const projects = buildProjects(sandboxes.sandboxes, running);
   const page = projects.find((project) => projectViewId(project.path) === active);
   // A project page whose project is gone (last sandbox removed) falls back to the new-session form.
@@ -273,8 +292,8 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
   }, [orphanPage]);
 
   return (
-    <div className="app">
-      <Sidebar signedIn={signedIn} projects={projects} error={sandboxes.error} active={active} newSessionId={NEW} settingsId={SETTINGS} onSelect={select} onClose={close} onNewSandbox={newSandboxOn} onAttach={(sandbox) => void sandboxes.whileBusy(sandbox, () => attach(sandbox))} busy={sandboxes.busy} />
+    <div className="app" data-guide={guideOpen ? 'open' : undefined}>
+      <Sidebar signedIn={signedIn} projects={projects} error={sandboxes.error} active={active} newSessionId={NEW} settingsId={SETTINGS} onSelect={select} onClose={close} onNewSandbox={newSandboxOn} onAttach={(sandbox) => void sandboxes.whileBusy(sandbox, () => attach(sandbox))} busy={sandboxes.busy} guide={{ panelId: guideId, open: guideOpen, button: guideButton, onToggle: () => setGuideOpen(!guideOpen) }} />
       <main className="main">
         {running.map((one) => {
           const props = {
@@ -286,7 +305,11 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
             state: sessionState(one),
             stateText: STATE_TEXT[sessionState(one)](one),
           };
-          return one.view === 'terminal' ? <Terminal key={one.session.id} session={one.session} {...props} /> : <FeedView key={one.session.id} session={one.session} {...props} />;
+          return one.view === 'terminal' ? (
+            <Terminal key={one.session.id} session={one.session} {...props} />
+          ) : (
+            <FeedView key={one.session.id} session={one.session} {...props} insertion={insertion?.sessionId === one.session.id ? insertion : undefined} />
+          );
         })}
         {page && (
           <ProjectPage
@@ -303,6 +326,7 @@ function Sessions({ signedIn }: { signedIn: boolean }) {
         {active === NEW && launches.map((one) => <LaunchProgress key={one.id} launch={one} onCancel={() => cancelLaunch(one.id)} onDismiss={() => dismissLaunch(one)} />)}
         {active === NEW && launches.length === 0 && <LaunchSession onLaunch={launch} error={error} preset={preset} />}
       </main>
+      <GuidePanel id={guideId} open={guideOpen} session={running.find((one) => one.session.id === active)} onClose={closeGuide} onInsert={insertCommand} />
     </div>
   );
 }

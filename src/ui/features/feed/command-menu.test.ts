@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awaitingArguments, suggestCommands } from './command-menu';
+import { awaitingArguments, prependCommand, suggestCommands } from './command-menu';
 
 const command = (name: string, rest: object = {}) => ({ name, description: '', ...rest });
 const claude = [command('/aidd-dev:01-plan', { argumentHint: 'request' }), command('/explain'), command('/clear', { aliases: ['reset'] }), command('/plan')];
@@ -24,6 +24,18 @@ describe('suggestCommands', () => {
     const codex = [command('$demo')];
     expect(names('/de', codex)).toEqual(['$demo']);
     expect(names('$de', codex)).toEqual(['$demo']);
+  });
+});
+
+describe('prependCommand', () => {
+  it('keeps the draft after the command', () => {
+    expect(prependCommand('/plan', '')).toBe('/plan ');
+    expect(prependCommand('/plan', 'add a\nfilter')).toBe('/plan add a\nfilter');
+    expect(prependCommand('/plan', '/planner x')).toBe('/plan /planner x');
+  });
+
+  it('adds nothing to a draft that already starts with it', () => {
+    for (const draft of ['/plan', '/plan ', '/plan add a filter', '/plan\nadd']) expect(prependCommand('/plan', draft)).toBe(draft);
   });
 });
 

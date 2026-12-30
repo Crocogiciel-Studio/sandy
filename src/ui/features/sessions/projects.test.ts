@@ -6,6 +6,7 @@ import type { TerminalSession } from '../terminal/Terminal';
 
 const sandbox = (name: string, workspaces: string[]): SandboxSummary => ({ name, agent: 'claude', status: 'running', workspaces });
 const session = (projectPath: string, extra: Partial<Pick<OpenSession, 'exitCode' | 'activity'>> = {}): OpenSession => ({
+  agent: 'claude',
   label: 'claude',
   projectPath,
   view: 'terminal',

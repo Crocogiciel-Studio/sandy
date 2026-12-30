@@ -4,7 +4,7 @@ import type { SessionState } from '../sessions/session-state';
 import { useAgentRetry } from '../terminal/use-agent-retry';
 import { useBlockedHosts } from '../terminal/use-blocked-hosts';
 import { BlockedHostCard } from './BlockedHostCard';
-import { Composer } from './Composer';
+import { Composer, type CommandInsertion } from './Composer';
 import { FeedTurn } from './FeedTurn';
 import { openRequestsOf } from './feed-state';
 import { turnsOf } from './feed-turns';
@@ -25,9 +25,10 @@ interface FeedViewProps {
   projectPath: string;
   state: SessionState;
   stateText: string;
+  insertion?: CommandInsertion;
 }
 
-export function FeedView({ session, visible, ended, title, provisional, projectPath, state, stateText }: FeedViewProps) {
+export function FeedView({ session, visible, ended, title, provisional, projectPath, state, stateText, insertion }: FeedViewProps) {
   const { feed, truncated } = useSyncExternalStore(session.subscribe, session.snapshot);
   const frame = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLDivElement>(null);
@@ -67,7 +68,7 @@ export function FeedView({ session, visible, ended, title, provisional, projectP
       {blocked.map((one) => (
         <BlockedHostCard key={one.host} blocked={one} />
       ))}
-      <Composer sessionId={session.id} ended={ended} commands={feed.commands} dropTarget={frame} />
+      <Composer sessionId={session.id} ended={ended} commands={feed.commands} dropTarget={frame} insertion={insertion} />
     </div>
   );
 }

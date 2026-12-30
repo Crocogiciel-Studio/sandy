@@ -61,6 +61,10 @@ h2 {
   height: 100vh;
 }
 
+.app[data-guide='open'] {
+  grid-template-columns: 248px 1fr clamp(280px, 30vw, 360px);
+}
+
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -672,8 +676,9 @@ h2 {
   background: var(--bg);
 }
 
-/* The notice takes over pushing the pair to the bottom. */
-.update-notice + .settings-link {
+/* Only the first of them pushes the group to the bottom. */
+.update-notice + .settings-link,
+.settings-link + .settings-link {
   margin-top: 0;
 }
 
@@ -685,6 +690,7 @@ h2 {
 }
 
 .settings-link:hover,
+.settings-link[aria-expanded='true'],
 .settings-link[aria-current='true'] {
   background: var(--bg);
   color: var(--text);
@@ -1546,4 +1552,208 @@ h2 {
 
 .feed-composer button {
   border-color: var(--line);
+}
+
+/* Guide beside the current view: read next to a session, so it stays quieter than it. */
+.guide:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+
+.guide h3,
+.guide h4,
+.guide p,
+.guide ul,
+.guide ol {
+  margin: 0;
+  padding: 0;
+}
+
+.guide ul,
+.guide ol {
+  list-style: none;
+}
+
+.guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.guide-header h2 {
+  font-size: 13px;
+}
+
+.guide-header button,
+.guide-back {
+  color: var(--text-muted);
+}
+
+.guide-header button:hover,
+.guide-back:hover {
+  color: var(--text);
+}
+
+.guide-body {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 16px 32px;
+  overflow-y: auto;
+}
+
+.guide h3 {
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.guide h4 {
+  margin-top: 28px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.guide-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px -8px;
+}
+
+.guide-back .chevron {
+  margin: 0;
+  transform: rotate(135deg);
+}
+
+.guide .guide-help {
+  margin-top: 6px;
+  color: var(--text-muted);
+}
+
+/* Says why Insert is off, wherever the reader has scrolled to. */
+.guide .guide-help[data-choice='wait'],
+.guide .guide-help[data-choice='missing'] {
+  position: sticky;
+  top: -16px;
+  z-index: 1;
+  padding-block: 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+}
+
+.guide .guide-help[data-choice='wait'] {
+  color: var(--attention);
+}
+
+.guide .guide-situations {
+  margin: 12px -8px 0;
+}
+
+.guide-situations button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 8px;
+  text-align: left;
+  font-weight: 500;
+}
+
+.guide-situations button:hover {
+  background: var(--bg);
+}
+
+.guide-situations .quiet,
+.guide-habits .quiet {
+  font-weight: 400;
+}
+
+.guide .guide-habits {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.guide-habits .quiet {
+  display: block;
+}
+
+.guide .guide-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 20px;
+  counter-reset: step;
+}
+
+.guide h4 + .guide-steps {
+  margin-top: 14px;
+}
+
+.guide-steps li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding-left: 20px;
+  counter-increment: step;
+}
+
+.guide-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.guide-what {
+  font-weight: 600;
+}
+
+.guide-why {
+  line-height: 1.5;
+}
+
+.guide-command {
+  padding: 5px 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.guide-example {
+  color: var(--text-muted);
+}
+
+.guide-example q {
+  color: var(--text);
+}
+
+.guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* On its own, the button's text lines up with the command. */
+.guide-actions > .copy:first-child {
+  margin-left: -7px;
+}
+
+.guide-insert {
+  border-color: var(--line);
+}
+
+.guide-insert:hover:not(:disabled) {
+  background: var(--bg);
 }
