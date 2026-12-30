@@ -12,6 +12,7 @@ status: pending
 │   ├── aidd/
 │   │   └── aidd.yaml ✏️
 │   └── playwright/
+│       ├── playwright.dockerfile ✏️
 │       └── playwright.yaml ✏️
 └── src/
     ├── adapters/
@@ -25,6 +26,10 @@ status: pending
     │   ├── ports/
     │   │   └── sandbox-provider.ts ✏️
     │   └── use-cases/
+    │       ├── attach-session.test.ts ✏️
+    │       ├── blocked-hosts.test.ts ✏️
+    │       ├── drop-files.test.ts ✏️
+    │       ├── manage-sandbox.test.ts ✏️
     │       ├── start-session.ts ✏️
     │       └── start-session.test.ts ✏️
     └── shell/
@@ -58,7 +63,7 @@ status: pending
 
 > `node`, `playwright`, `network` must not assume Claude
 
-1. Reword what names Claude only; launch Chromium on the Codex image.
+1. Reword what names Claude only; launch Chromium on the Codex image, once by hand: the recipe keeps checking it on the Claude image, which shares its Debian base, and its comments say so.
 
 ### `3)` Give each agent its kits
 

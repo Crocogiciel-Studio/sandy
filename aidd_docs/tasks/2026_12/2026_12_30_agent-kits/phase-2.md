@@ -41,7 +41,7 @@ status: pending
 | Edge case    | AIDD ticked | Node is ticked and locked, and says which kits need it | browser |
 | Edge case    | untick AIDD and Playwright | Node can be unticked | browser |
 | Edge case    | switch to Codex, then to an agent without kits | no status line, then no kit choice at all | browser |
-| Edge case    | a formatted launch fails | the same kits are still ticked | browser |
+| Edge case    | a formatted Codex launch fails | Codex is still selected, with the same kits ticked | browser |
 | Edge case    | malformed or unknown kits in the request | « Invalid session request. », no sandbox | api |
 
 ## Wireframe
@@ -77,7 +77,7 @@ status: pending
 > Everything ticked by default
 
 1. `kit-choice.ts`: pure logic for ticked, locked and requested kits; remember what is unticked, so switching agent keeps it.
-2. Render the checkboxes; keep the choice across a failed formatted launch, like the workspace.
+2. Render the checkboxes; keep the agent and the choice across a failed formatted launch, like the workspace.
 3. Never launch before the kits of the chosen agent are known.
 
 ### `3)` Update the project memory
